@@ -50,8 +50,8 @@
                 <div>
                     <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Hàm mục tiêu</label>
                     <select id="objType" class="w-full border-slate-200 rounded-xl px-4 py-2 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
-                        <option value="max" selected>Max Z</option>
-                        <option value="min">Min Z</option>
+                        <option value="min" selected>Min Z</option>
+                        <option value="max">Max Z</option>
                     </select>
                 </div>
                 <div class="flex items-end">
@@ -149,7 +149,6 @@
                                 <li class="flex items-center"><span class="w-4 h-0.5 bg-red-500 border-t-2 border-dashed mr-3"></span> Đường mục tiêu Z</li>
                                 <li class="flex items-center text-red-400"><span class="w-4 text-center mr-3 font-bold">→</span> Hướng trượt Z</li>
                                 <li class="flex items-center"><span class="w-4 h-0.5 bg-green-500 mr-3 relative"><span class="absolute w-2 h-2 rounded-full bg-green-500 -top-[3px] left-1"></span></span> Đường đi thuật toán</li>
-                                <li class="flex items-center"><span class="w-3 h-3 rounded-full bg-red-500 mr-3"></span> Điểm / Đoạn tối ưu</li>
                             </ul>
                             <div id="vertexLegend" class="mt-4 pt-3 border-t border-slate-700 text-xs text-slate-300">
                             </div>
@@ -164,8 +163,6 @@
         let numVars, numCons;
         let isMax = false;
         const EPSILON = 1e-9; 
-        
-        let globalDictCount = 1;
 
         let origProblem = {
             obj: { c1: 0, c2: 0, isMax: false },
@@ -294,13 +291,16 @@
 
         function formatNum(value) {
             if (Math.abs(value) < EPSILON) return "0";
+            
             let tolerance = 1e-6; 
+            
             if (Math.abs(Math.round(value) - value) < tolerance) {
                 return Math.round(value).toString();
             }
 
             let sign = value < 0 ? "-" : "";
             let x = Math.abs(value);
+
             let h1 = 1, h2 = 0, k1 = 0, k2 = 1;
             let b = x;
             let maxIter = 50; 
@@ -394,25 +394,12 @@
             stepsArea.innerHTML += html;
         }
 
-        function getDictLabel() {
-            if (globalDictCount === 1) {
-                globalDictCount++;
-                return "Từ vựng xuất phát";
-            } else {
-                let label = `Từ vựng ${globalDictCount}`;
-                globalDictCount++;
-                return label;
-            }
-        }
-
         function solve() {
             const rule = document.getElementById('pivotRule').value;
             const stepsArea = document.getElementById('stepsArea');
             stepsArea.innerHTML = '';
             document.getElementById('finalResult').classList.add('hidden');
             document.getElementById('graphContainer').classList.add('hidden');
-            
-            globalDictCount = 1; // Reset lại biến đếm
 
             let varNames = [""]; 
             let origToStd = {}; 
@@ -531,7 +518,6 @@
                 renderStep(dict, basic, nonBasic, label, e, l, cycleStep, varNames, numStdVars, currentPhase);
             };
 
-            // TRACKING PATH
             let vertexPath = [];
             const onStepRecord = (dict, basic, phase) => {
                 if (numVars === 2) {
@@ -548,39 +534,102 @@
             };
 
             let isGraphEnabled = document.getElementById('enableGraph') && document.getElementById('enableGraph').checked && numVars === 2;
-            let finalResult;
-            let isTwoPhase = false;
+            let finalResult = null;
 
-            // --- XỬ LÝ PHA 1 ---
-            if (hasNegativeB) {
-                isTwoPhase = true;
-                if (rule === 'dual') {
+            // Kiểm tra điều kiện Đơn hình Đối ngẫu - Gốc (tất cả c_j của hàm mục tiêu chuẩn đều < 0)
+            let allCjNegative = true;
+            let hasNegativeC = false;
+            for (let j = 0; j < numStdVars; j++) {
+                if (standardObj[j] > EPSILON) allCjNegative = false;
+                if (standardObj[j] < -EPSILON) hasNegativeC = true;
+            }
+            let isDualPrimalEligible = allCjNegative && hasNegativeC;
+
+            // ================= LỘ TRÌNH GIẢI DỰA TRÊN PHƯƠNG PHÁP CHỌN =================
+            
+            if (rule === 'dual') {
+                if (!hasNegativeB) {
+                    stepsArea.innerHTML += `<div class="bg-amber-50 border border-amber-200 p-4 rounded-xl text-amber-800 shadow-sm mb-6 font-semibold">Bài toán không có hệ số tự do b<sub>i</sub> âm. Tự động chuyển sang Đơn hình gốc.</div>`;
+                    finalResult = runSimplexLoop(dictionary, basicVars, nonBasicVars, 'standard', "Giải", renderWrapper, 0, onStepRecord);
+                } else if (isDualPrimalEligible) {
+                    // Áp dụng thuật toán Đơn hình đối ngẫu - gốc
                     stepsArea.innerHTML += `<div class="bg-blue-50 border border-blue-200 p-6 rounded-2xl text-blue-800 shadow-sm mb-6">
-                        <h3 class="font-bold text-lg mb-2">Pha 1: Đơn hình đối ngẫu</h3>
-                        <p>Hệ số tự do có giá trị âm. Áp dụng thuật toán Đơn hình đối ngẫu để tìm phương án khả thi xuất phát.</p>
+                        <h3 class="font-bold text-lg mb-2">Đơn hình Đối ngẫu - Gốc (Pha 1)</h3>
+                        <p>Áp dụng phương pháp đơn hình đối ngẫu - gốc do toàn bộ hệ số biến của hàm mục tiêu sau khi chuẩn hóa đều &le; 0.</p>
                     </div>`;
-                    
-                    let phase1Result = runDualSimplexPhase1(dictionary, basicVars, nonBasicVars, varNames, numStdVars, renderWrapper, onStepRecord);
-                    
+
+                    for(let v of nonBasicVars) dictionary.obj.coeffs[v] = Math.abs(dictionary.obj.coeffs[v]);
+
+                    let phase1Result = runDualSimplexLoop(dictionary, basicVars, nonBasicVars, renderWrapper, onStepRecord, "Pha 1");
+
                     if (phase1Result.status === 'infeasible') {
-                        showFinal('infeasible', { reason: 'dual' }, isGraphEnabled, vertexPath);
+                        showFinal('infeasible', { reason: 'dual_no_entering' }, isGraphEnabled, vertexPath);
                         return;
                     } else if (phase1Result.status === 'cycle') {
                         showFinal('cycle', null, isGraphEnabled, vertexPath);
-                        return; 
+                        return;
                     }
-                    
-                    dictionary = phase1Result.dict; 
-                    basicVars = phase1Result.basic.map(Number); 
-                    nonBasicVars = phase1Result.nonBasic.map(Number);
+
+                    dictionary = phase1Result.dict; basicVars = phase1Result.basic.map(Number); nonBasicVars = phase1Result.nonBasic.map(Number);
 
                     stepsArea.innerHTML += `<div class="bg-green-50 border border-green-200 p-6 rounded-2xl text-green-800 shadow-sm my-6">
-                        <h3 class="font-bold text-lg">Hoàn thành Pha 1</h3>
-                        <p>Tất cả hệ số tự do b<sub>i</sub> &ge; 0. Đã tìm được phương án cơ sở khả thi. Chuyển sang Pha 2.</p>
+                        <h3 class="font-bold text-lg mb-2">Đơn hình Đối ngẫu - Gốc (Pha 2)</h3>
+                        <p>Từ vựng tối ưu Pha 1 tìm được. Thế biến cơ sở vào hàm mục tiêu gốc và chạy Đơn hình gốc để tìm từ vựng tối ưu bài toán.</p>
                     </div>`;
+
+                    // Thế lại các biến cơ sở vào hàm mục tiêu gốc (standardObj)
+                    let newObjCoeffs = {};
+                    let newZ0 = 0;
+                    for (let j = 1; j <= numStdVars; j++) {
+                        let c_j = standardObj[j-1];
+                        if (Math.abs(c_j) > EPSILON) {
+                            if (nonBasicVars.includes(j)) {
+                                newObjCoeffs[j] = (newObjCoeffs[j] || 0) + c_j;
+                            } else if (basicVars.includes(j)) {
+                                let rowDef = dictionary.rows[j];
+                                newZ0 += c_j * rowDef.constant;
+                                for (let v of nonBasicVars) {
+                                    newObjCoeffs[v] = (newObjCoeffs[v] || 0) + c_j * (rowDef.coeffs[v] || 0);
+                                }
+                            }
+                        }
+                    }
+                    dictionary.obj = { z0: newZ0, coeffs: newObjCoeffs };
+                    for(let v of nonBasicVars) { if(dictionary.obj.coeffs[v] === undefined) dictionary.obj.coeffs[v] = 0; }
+                    dictionary = cleanDict(dictionary);
+
+                    finalResult = runSimplexLoop(dictionary, basicVars, nonBasicVars, 'standard', "Pha 2", renderWrapper, 0, onStepRecord);
                 } else {
+                    // Áp dụng Đơn hình đối ngẫu thường
                     stepsArea.innerHTML += `<div class="bg-blue-50 border border-blue-200 p-6 rounded-2xl text-blue-800 shadow-sm mb-6">
-                        <h3 class="font-bold text-lg mb-2">Pha 1: Đơn hình gốc</h3>
+                        <h3 class="font-bold text-lg mb-2">Phương pháp Đơn hình đối ngẫu (Không chia pha)</h3>
+                        <p>Hệ số tự do có giá trị âm. Lặp thuật toán để triệt tiêu toàn bộ b<sub>i</sub> âm.</p>
+                    </div>`;
+
+                    let dualRes = runDualSimplexLoop(dictionary, basicVars, nonBasicVars, renderWrapper, onStepRecord, "Giải");
+
+                    if (dualRes.status === 'infeasible') {
+                        showFinal('infeasible', { reason: 'dual_no_entering' }, isGraphEnabled, vertexPath);
+                        return;
+                    } else if (dualRes.status === 'cycle') {
+                        showFinal('cycle', null, isGraphEnabled, vertexPath);
+                        return;
+                    }
+
+                    dictionary = dualRes.dict; basicVars = dualRes.basic.map(Number); nonBasicVars = dualRes.nonBasic.map(Number);
+
+                    stepsArea.innerHTML += `<div class="bg-green-50 border border-green-200 p-6 rounded-2xl text-green-800 shadow-sm my-6 font-semibold">
+                        Tất cả b<sub>i</sub> &ge; 0. Áp dụng tiếp Đơn hình gốc để tìm đỉnh tối ưu.
+                    </div>`;
+
+                    finalResult = runSimplexLoop(dictionary, basicVars, nonBasicVars, 'standard', "Giải", renderWrapper, 0, onStepRecord);
+                }
+            }
+
+            if (rule === 'primal' || rule === 'bland') {
+                if (hasNegativeB) {
+                    stepsArea.innerHTML += `<div class="bg-blue-50 border border-blue-200 p-6 rounded-2xl text-blue-800 shadow-sm mb-6">
+                        <h3 class="font-bold text-lg mb-2">Pha 1: Đơn hình gốc (Biến nhân tạo)</h3>
                         <p>Hệ số tự do có giá trị âm. Thêm biến phụ x<sub>0</sub> và giải bài toán phụ Min &xi; = x<sub>0</sub>.</p>
                     </div>`;
                     
@@ -592,13 +641,18 @@
                     for(let v of nonBasicVars) { if (v !== 0) dictionary.obj.coeffs[v] = 0; }
 
                     onStepRecord(dictionary, basicVars, "Pha 1");
-                    renderWrapper(dictionary, basicVars, nonBasicVars, getDictLabel(), 0, minBRow, false, "Pha 1");
+                    renderWrapper(dictionary, basicVars, nonBasicVars, "Từ vựng xuất phát", 0, minBRow, false, "Pha 1");
+
+                    let lName = minBRow <= numStdVars ? varNames[minBRow] : `w<sub>${minBRow-numStdVars}</sub>`;
+                    stepsArea.innerHTML += `<div class="px-6 py-3 font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl my-4 shadow-sm text-center">
+                        <i class="fas fa-info-circle mr-2"></i> Xoay khởi tạo Pha 1: Bắt buộc đưa biến phụ <span class="text-blue-600">x<sub>0</sub></span> vào, biến ra là <span class="text-red-600">${lName}</span> (do có hệ số tự do b = ${formatNum(dictionary.rows[minBRow].constant)} âm nhất).
+                    </div>`;
 
                     dictionary = pivot(dictionary, 0, minBRow);
                     basicVars = basicVars.map(v => parseInt(v) === minBRow ? 0 : parseInt(v));
                     nonBasicVars = nonBasicVars.map(v => parseInt(v) === 0 ? minBRow : parseInt(v));
 
-                    let phase1Result = runSimplexLoop(dictionary, basicVars, nonBasicVars, rule, "Pha 1", renderWrapper, onStepRecord);
+                    let phase1Result = runSimplexLoop(dictionary, basicVars, nonBasicVars, rule, "Pha 1", renderWrapper, 1, onStepRecord);
                     
                     if (phase1Result.status === 'unbounded') {
                         showFinal('unbounded', { stepName: phase1Result.stepName }, isGraphEnabled, vertexPath);
@@ -608,9 +662,7 @@
                         return;
                     }
                     
-                    dictionary = phase1Result.dict; 
-                    basicVars = phase1Result.basic.map(Number); 
-                    nonBasicVars = phase1Result.nonBasic.map(Number);
+                    dictionary = phase1Result.dict; basicVars = phase1Result.basic.map(Number); nonBasicVars = phase1Result.nonBasic.map(Number);
 
                     if (dictionary.obj.z0 > EPSILON) {
                         showFinal('infeasible', { reason: 'primal', z0Val: dictionary.obj.z0 }, isGraphEnabled, vertexPath);
@@ -659,23 +711,22 @@
                     for(let v of nonBasicVars) { if(dictionary.obj.coeffs[v] === undefined) dictionary.obj.coeffs[v] = 0; }
                     
                     dictionary = cleanDict(dictionary);
+                    
+                    finalResult = runSimplexLoop(dictionary, basicVars, nonBasicVars, rule, "Pha 2", renderWrapper, 0, onStepRecord);
+                } else {
+                    finalResult = runSimplexLoop(dictionary, basicVars, nonBasicVars, rule, "Giải", renderWrapper, 0, onStepRecord);
                 }
             }
 
-            if (isTwoPhase) {
-                globalDictCount = 1;
-            }
-            let currentPhase = isTwoPhase ? "Pha 2" : "Giải";
-            let phase2Rule = rule === 'dual' ? 'standard' : rule;
-            finalResult = runSimplexLoop(dictionary, basicVars, nonBasicVars, phase2Rule, currentPhase, renderWrapper, onStepRecord);
+            // ================= KẾT QUẢ CUỐI CÙNG =================
             
-            if (finalResult.status === 'unbounded') {
+            if (finalResult && finalResult.status === 'unbounded') {
                 showFinal('unbounded', { stepName: finalResult.stepName }, isGraphEnabled, vertexPath);
                 return;
-            } else if (finalResult.status === 'cycle') {
+            } else if (finalResult && finalResult.status === 'cycle') {
                 showFinal('cycle', null, isGraphEnabled, vertexPath);
                 return;
-            } else if (finalResult.status === 'optimal') {
+            } else if (finalResult && finalResult.status === 'optimal') {
                 let optDict = finalResult.dict;
                 let optBasic = finalResult.basic.map(Number);
                 let optNonBasic = finalResult.nonBasic.map(Number);
@@ -712,7 +763,7 @@
                                 vertex2 = extractOriginalValues(altDict, altBasic, origToStd, numVars, numStdVars);
                                 
                                 renderWrapper(optDict, optBasic, optNonBasic, "Phát hiện Đa nghiệm: Xoay sang đỉnh tối ưu thay thế", e, l, false, currentPhase);
-                                renderWrapper(altDict, altBasic, altNonBasic, "Từ vựng tối ưu thay thế (Đỉnh phụ)", -1, -1, false, currentPhase);
+                                renderWrapper(altDict, altBasic, altNonBasic, "Từ vựng tối ưu thay thế (Đỉnh B)", -1, -1, false, currentPhase);
                                 break;
                             }
                         } else {
@@ -723,11 +774,6 @@
                 }
 
                 let optZ = isMax ? -optDict.obj.z0 : optDict.obj.z0;
-                
-                if (vertex2 && numVars === 2) {
-                    vertexPath.push({x: vertex2[0], y: vertex2[1], phase: currentPhase});
-                }
-
                 showFinal('optimal', { optZ, vertex1, vertex2, isRay, isMax }, isGraphEnabled, vertexPath);
             }
         }
@@ -748,59 +794,7 @@
             return origVals;
         }
 
-        function runDualSimplexPhase1(dictionary, basicVars, nonBasicVars, varNames, numStdVars, renderFn, onStepFn) {
-            let history = []; let iter = 0; const maxSteps = 100;
-            while (iter <= maxSteps) {
-                if (onStepFn) onStepFn(dictionary, basicVars, "Pha 1");
-
-                let basisKey = [...basicVars].map(Number).sort((a, b) => a - b).join(',');
-                let cycleIndex = history.findIndex(h => h.key === basisKey);
-                if (cycleIndex !== -1) {
-                    renderFn(dictionary, basicVars, nonBasicVars, "Dừng (Lặp vô hạn)", -1, -1, history[cycleIndex].stepName, "Pha 1");
-                    return { status: 'cycle', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
-                }
-                
-                let stepName = getDictLabel();
-                let leavingVar = -1; let minB = -EPSILON;
-                for (let bVar of basicVars) {
-                    let bVal = dictionary.rows[bVar].constant;
-                    if (bVal < minB) { minB = bVal; leavingVar = parseInt(bVar); }
-                }
-                if (leavingVar === -1) {
-                    renderFn(dictionary, basicVars, nonBasicVars, `${stepName} (Khả thi)`, -1, -1, false, "Pha 1");
-                    return { status: 'optimal', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
-                }
-                let enteringVar = -1; let minRatio = Infinity; let rowCoeffs = dictionary.rows[leavingVar].coeffs; let hasPositiveA = false;
-                for (let nbVar of nonBasicVars) {
-                    let a_j = rowCoeffs[nbVar] || 0;
-                    if (a_j > EPSILON) {
-                        hasPositiveA = true; let c_j = dictionary.obj.coeffs[nbVar] || 0;
-                        if (c_j > -EPSILON) {
-                            let ratio = Math.max(0, c_j) / a_j;
-                            if (ratio < minRatio) { minRatio = ratio; enteringVar = parseInt(nbVar); }
-                        }
-                    }
-                }
-                if (enteringVar === -1 && hasPositiveA) {
-                    for (let nbVar of nonBasicVars) {
-                        if ((rowCoeffs[nbVar] || 0) > EPSILON) { enteringVar = parseInt(nbVar); break; }
-                    }
-                }
-                if (enteringVar === -1) {
-                    renderFn(dictionary, basicVars, nonBasicVars, stepName, enteringVar, leavingVar, false, "Pha 1");
-                    return { status: 'infeasible', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
-                }
-                history.push({ stepName: stepName, key: basisKey });
-                renderFn(dictionary, basicVars, nonBasicVars, stepName, enteringVar, leavingVar, false, "Pha 1");
-                dictionary = pivot(dictionary, enteringVar, leavingVar);
-                basicVars = basicVars.map(v => parseInt(v) === leavingVar ? enteringVar : parseInt(v));
-                nonBasicVars = nonBasicVars.map(v => parseInt(v) === enteringVar ? leavingVar : parseInt(v));
-                iter++;
-            }
-            return { status: 'max_iter', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
-        }
-
-        function runSimplexLoop(dictionary, basicVars, nonBasicVars, rule, phaseName, renderFn, onStepFn) {
+        function runDualSimplexLoop(dictionary, basicVars, nonBasicVars, renderFn, onStepFn, phaseName) {
             let history = []; let iter = 0; const maxSteps = 100;
             while (iter <= maxSteps) {
                 if (onStepFn) onStepFn(dictionary, basicVars, phaseName);
@@ -812,7 +806,66 @@
                     return { status: 'cycle', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
                 }
                 
-                let stepName = getDictLabel();
+                let displayNum = iter + 1;
+                let stepName = (displayNum === 1) ? "Từ vựng xuất phát" : `Từ vựng ${displayNum}`;
+                
+                let leavingVar = -1; let minB = -EPSILON;
+                for (let bVar of basicVars) {
+                    let bVal = dictionary.rows[bVar].constant;
+                    if (bVal < minB) { minB = bVal; leavingVar = parseInt(bVar); }
+                }
+                
+                if (leavingVar === -1) {
+                    renderFn(dictionary, basicVars, nonBasicVars, stepName, -1, -1, false, phaseName);
+                    return { status: 'optimal', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+                }
+                
+                let enteringVar = -1; let minRatio = Infinity;
+                let rowCoeffs = dictionary.rows[leavingVar].coeffs;
+                
+                for (let nbVar of nonBasicVars) {
+                    let a_j = rowCoeffs[nbVar] || 0;
+                    if (a_j > EPSILON) { 
+                        let c_j = dictionary.obj.coeffs[nbVar] || 0;
+                        if (c_j > EPSILON) { 
+                            let ratio = c_j / a_j;
+                            if (ratio < minRatio) { 
+                                minRatio = ratio; enteringVar = parseInt(nbVar); 
+                            }
+                        }
+                    }
+                }
+                
+                if (enteringVar === -1) {
+                    renderFn(dictionary, basicVars, nonBasicVars, stepName, -1, leavingVar, false, phaseName);
+                    return { status: 'infeasible', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars, reason: 'dual_no_entering' };
+                }
+                
+                history.push({ stepName: stepName, key: basisKey });
+                renderFn(dictionary, basicVars, nonBasicVars, stepName, enteringVar, leavingVar, false, phaseName);
+                
+                dictionary = pivot(dictionary, enteringVar, leavingVar);
+                basicVars = basicVars.map(v => parseInt(v) === leavingVar ? enteringVar : parseInt(v));
+                nonBasicVars = nonBasicVars.map(v => parseInt(v) === enteringVar ? leavingVar : parseInt(v));
+                iter++;
+            }
+            return { status: 'max_iter', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+        }
+
+        function runSimplexLoop(dictionary, basicVars, nonBasicVars, rule, phaseName, renderFn, startIter = 0, onStepFn) {
+            let history = []; let iter = startIter; const maxSteps = 100;
+            while (iter <= maxSteps + startIter) {
+                if (onStepFn) onStepFn(dictionary, basicVars, phaseName);
+
+                let basisKey = [...basicVars].map(Number).sort((a, b) => a - b).join(',');
+                let cycleIndex = history.findIndex(h => h.key === basisKey);
+                if (cycleIndex !== -1) {
+                    renderFn(dictionary, basicVars, nonBasicVars, "Dừng (Lặp vô hạn)", -1, -1, history[cycleIndex].stepName, phaseName);
+                    return { status: 'cycle', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+                }
+
+                let displayNum = iter + 1;
+                let stepName = (displayNum === 1) ? "Từ vựng xuất phát" : `Từ vựng ${displayNum}`;
                 
                 let candidates = nonBasicVars.filter(v => dictionary.obj.coeffs[v] < -EPSILON);
                 let enteringVar = -1; let leavingVar = -1;
@@ -843,7 +896,7 @@
                 }
                 
                 if (candidates.length === 0) {
-                    renderFn(dictionary, basicVars, nonBasicVars, `${stepName} (Tối ưu)`, -1, -1, false, phaseName);
+                    renderFn(dictionary, basicVars, nonBasicVars, stepName, -1, -1, false, phaseName);
                     return { status: 'optimal', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars, stepName: stepName };
                 }
                 if (leavingVar === -1) {
@@ -888,12 +941,8 @@
             const container = document.getElementById('stepsArea');
             const sortedBasic = [...basic].map(Number).sort((a,b)=>a-b);
             const sortedNonBasic = [...nonBasic].map(Number).sort((a,b)=>a-b);
-            
             let finalStepLabel = stepLabel;
-            if (phaseName && phaseName !== "Giải") {
-                finalStepLabel += ` (${phaseName})`;
-            }
-            
+            if (phaseName && phaseName !== "Giải") finalStepLabel = `${stepLabel} (${phaseName})`;
             if (cycleStep) finalStepLabel += ` [Trùng với ${cycleStep}]`;
             
             let isArtificialPhase1 = ('0' in dict.obj.coeffs) || sortedBasic.includes(0);
@@ -941,8 +990,8 @@
                 html += `<div class="flex items-center gap-4"><span class="text-slate-400">Giá trị tối ưu:</span><span class="text-4xl font-black text-emerald-400">${data.isMax ? 'Max Z' : 'Min Z'}* = ${formatNum(data.optZ)}</span></div>`;
                 if (data.vertex2) {
                     html += `<div class="mt-8"><h3 class="text-slate-400 text-sm font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>Đa nghiệm</h3>
-                            <div class="text-slate-300 mb-4">Mọi điểm trên đoạn thẳng nối 2 đỉnh giải pháp đều là nghiệm tối ưu:</div>
-                            <div class="font-mono text-slate-200 space-y-2"><div>Đỉnh 1 = (${data.vertex1.map(v => formatNum(v)).join(', ')})</div><div>Đỉnh 2 = (${data.vertex2.map(v => formatNum(v)).join(', ')})</div></div></div>`;
+                            <div class="text-slate-300 mb-4">Mọi điểm trên đoạn thẳng nối 2 đỉnh A và B đều là nghiệm tối ưu:</div>
+                            <div class="font-mono text-slate-200 space-y-2"><div>A = (${data.vertex1.map(v => formatNum(v)).join(', ')})</div><div>B = (${data.vertex2.map(v => formatNum(v)).join(', ')})</div></div></div>`;
                 } else if (data.isRay) {
                     html += `<div class="mt-8"><h3 class="text-slate-400 text-sm font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>Tia nghiệm</h3>
                             <div class="text-slate-300 mb-4">Bài toán có vô số nghiệm trải dài trên một tia xuất phát từ đỉnh:</div>
@@ -955,8 +1004,13 @@
                 html += `<div class="mt-2"><h3 class="text-rose-400 text-lg font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-rose-400 mr-2 shadow-[0_0_8px_rgba(244,63,94,0.8)]"></span>Bài toán không giới nội</h3>
                         <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-inner text-slate-300 leading-relaxed"><strong class="text-white">Bằng chứng:</strong> Trong ${data.stepName}, biến vào có thể tăng lên vô hạn. Mọi hệ số của nó trong các phương trình ràng buộc đều &ge; 0 (khi đã chuyển vế), tức là không có ràng buộc nào chặn đà tăng của nó.</div></div>`;
             } else if (status === 'infeasible') {
-                 html += `<div class="mt-2"><h3 class="text-rose-400 text-lg font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-rose-400 mr-2 shadow-[0_0_8px_rgba(244,63,94,0.8)]"></span>Bài toán Vô nghiệm</h3>
-                        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-inner text-slate-300 leading-relaxed"><strong class="text-white">Lý do:</strong> ${data.reason === 'primal' ? `Mặc dù đã kết thúc Pha 1, giá trị tối thiểu của biến nhân tạo x<sub>0</sub> = ${formatNum(data.z0Val)} > 0. Điều này chứng tỏ hệ ràng buộc gốc mâu thuẫn và không có miền nghiệm khả thi.` : `Không tồn tại hệ số a<sub>j</sub> > 0 trên hàng của biến ra để tạo tỷ lệ xét duyệt. Miền chấp nhận được rỗng.`}</div></div>`;
+                 let reasonStr = '';
+                 if (data.reason === 'primal') reasonStr = `Mặc dù đã kết thúc Pha 1, giá trị tối thiểu của biến nhân tạo x<sub>0</sub> = ${formatNum(data.z0Val)} > 0. Điều này chứng tỏ hệ ràng buộc gốc mâu thuẫn và không có miền nghiệm khả thi.`;
+                 else if (data.reason === 'dual_no_entering') reasonStr = `Không tìm được biến vào (không có a<sub>ij</sub> > 0 thỏa mãn c<sub>j</sub> > 0). Thuật toán không thể xoay tiếp. Vui lòng khuyên dùng phương pháp Đơn hình gốc.`;
+                 else reasonStr = `Không tồn tại hệ số a<sub>j</sub> > 0 trên hàng của biến ra để tạo tỷ lệ xét duyệt. Miền chấp nhận được rỗng.`;
+
+                 html += `<div class="mt-2"><h3 class="text-rose-400 text-lg font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-rose-400 mr-2 shadow-[0_0_8px_rgba(244,63,94,0.8)]"></span>Bài toán Vô nghiệm / Lỗi</h3>
+                        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-inner text-slate-300 leading-relaxed"><strong class="text-white">Lý do:</strong> ${reasonStr}</div></div>`;
             } else if (status === 'cycle') {
                 html += `<div class="mt-2"><h3 class="text-amber-400 text-lg font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-amber-400 mr-2 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>Thuật toán lặp vô hạn</h3>
                         <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-inner text-slate-300 leading-relaxed">Từ vựng hiện tại lặp lại chính xác một trạng thái trước đó. Thuật toán bị kẹt ở vòng lặp vô hạn. Vui lòng chọn <strong class="text-amber-300">Quy tắc Bland</strong> ở phần cài đặt để khắc phục.</div></div>`;
@@ -1129,38 +1183,25 @@
             let legendHtml = '';
             if (path && path.length > 0) {
                 legendHtml += `<strong class="text-white block mb-2 uppercase tracking-wide">Danh sách đỉnh:</strong><ul class="space-y-2">`;
-                
-                const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-                let phase1Idx = 0, phase2Idx = 0, stdIdx = 0;
+                let countA = 1, countB = 1;
                 let isTwoPhase = path.some(p => p.phase === "Pha 1");
                 
                 for (let i = 0; i < path.length; i++) {
                     let label = "";
                     let colorClass = "";
-                    
                     if (isTwoPhase) {
-                        if (path[i].phase === "Pha 1") { 
-                            label = `${alphabet[phase1Idx % 26]}<sub>1</sub>`; 
-                            phase1Idx++;
-                            colorClass = "text-blue-400"; 
-                        } else { 
-                            label = `${alphabet[phase2Idx % 26]}<sub>2</sub>`; 
-                            phase2Idx++;
-                            colorClass = "text-emerald-400"; 
-                        }
+                        if (path[i].phase === "Pha 1") { label = `A${countA++}`; colorClass = "text-blue-400"; }
+                        else { label = `B${countB++}`; colorClass = "text-emerald-400"; }
                     } else {
-                        label = `${alphabet[stdIdx % 26]}`; 
-                        stdIdx++;
-                        colorClass = "text-blue-400";
+                        label = `A${countA++}`; colorClass = "text-blue-400";
                     }
                     legendHtml += `<li><span class="${colorClass} font-bold mr-1">${label}</span> = <span class="font-mono bg-slate-800 px-1 py-0.5 rounded text-[11px] break-all border border-slate-700">(${formatNum(path[i].x)}; ${formatNum(path[i].y)})</span></li>`;
                 }
                 legendHtml += `</ul>`;
             } else {
                 legendHtml += `<strong>Ký hiệu đỉnh:</strong><br/>
-                               <span class="text-blue-400">A, B...</span>: Các đỉnh trong bài toán.<br/>
-                               <span class="text-blue-400">A<sub>1</sub>, B<sub>1</sub>...</span>: Đỉnh Pha 1.<br/>
-                               <span class="text-emerald-400">A<sub>2</sub>, B<sub>2</sub>...</span>: Đỉnh Pha 2.`;
+                               <span class="text-blue-400">A1, A2...</span>: Các đỉnh trong Pha 1 (hoặc bài toán giải thường).<br/>
+                               <span class="text-emerald-400">B1, B2...</span>: Các đỉnh trong Pha 2.`;
             }
             document.getElementById('vertexLegend').innerHTML = legendHtml;
 
@@ -1180,7 +1221,7 @@
             ctx.font = font;
             let metrics = ctx.measureText(text);
             let tw = metrics.width;
-            let th = 12; 
+            let th = 12;
 
             let x = rawX;
             let y = rawY;
@@ -1320,35 +1361,18 @@
             drawSmartLabel(ctx, 'x₂', cx0 + 10, 20, { textColor: '#64748b' });
             drawSmartLabel(ctx, '0', cx0 - 15, cy0 + 15, { textColor: '#64748b' });
 
-            if (origProblem.bounds.b2 === 'ge') {
+            if (origProblem.bounds.b2 === 'ge') { 
+                let px = Math.min(Math.max(cx0 + 50, 50), rect.width - 50); // Chọn vị trí dễ nhìn trên trục
                 if(cy0 > 0 && cy0 < rect.height) {
-                    let arrowX = rect.width - 45;
-                    if (arrowX > cx0) {
-                        drawVectorArrowCanvas(ctx, arrowX, cy0, arrowX, cy0 - 15, '#3b82f6', 6);
-                    }
-                }
-            } else if (origProblem.bounds.b2 === 'le') {
-                 if(cy0 > 0 && cy0 < rect.height) {
-                    let arrowX = rect.width - 45;
-                    if (arrowX > cx0) {
-                        drawVectorArrowCanvas(ctx, arrowX, cy0, arrowX, cy0 + 15, '#3b82f6', 6);
-                    }
+                    drawVectorArrowCanvas(ctx, px, cy0, px, cy0 - 18, '#3b82f6');
+                    drawSmartLabel(ctx, "x₂ ≥ 0", px + 5, cy0 - 8, { textColor: '#1e293b' });
                 }
             }
-
-            if (origProblem.bounds.b1 === 'ge') {
+            if (origProblem.bounds.b1 === 'ge') { 
+                let py = Math.min(Math.max(cy0 - 50, 50), rect.height - 50);
                 if(cx0 > 0 && cx0 < rect.width) {
-                    let arrowY = 35;
-                    if (arrowY < cy0) {
-                        drawVectorArrowCanvas(ctx, cx0, arrowY, cx0 + 15, arrowY, '#3b82f6', 6);
-                    }
-                }
-            } else if (origProblem.bounds.b1 === 'le') {
-                 if(cx0 > 0 && cx0 < rect.width) {
-                    let arrowY = 35;
-                    if (arrowY < cy0) {
-                        drawVectorArrowCanvas(ctx, cx0, arrowY, cx0 - 15, arrowY, '#3b82f6', 6);
-                    }
+                    drawVectorArrowCanvas(ctx, cx0, py, cx0 + 18, py, '#3b82f6');
+                    drawSmartLabel(ctx, "x₁ ≥ 0", cx0 + 5, py - 5, { textColor: '#1e293b' });
                 }
             }
 
@@ -1408,13 +1432,12 @@
                     if (c.sign === '<=') { dx = -A; dy = -B; }
                     else if (c.sign === '>=') { dx = A; dy = B; }
 
-                    if (isVisible(anchorPt.px, anchorPt.py, 100)) {
-                        if (dx !== 0 || dy !== 0) {
-                            let len = Math.sqrt(dx*dx + dy*dy);
-                            let vx = (dx/len) * 18; 
-                            let vy = (-dy/len) * 18; 
-                            drawVectorArrowCanvas(ctx, anchorPt.px, anchorPt.py, anchorPt.px + vx, anchorPt.py + vy, '#3b82f6', 6);
-                        }
+                    if ((dx !== 0 || dy !== 0) && isVisible(anchorPt.px, anchorPt.py, 100)) {
+                        let len = Math.sqrt(dx*dx + dy*dy);
+                        let vx = (dx/len) * 18; 
+                        let vy = (-dy/len) * 18; 
+
+                        drawVectorArrowCanvas(ctx, anchorPt.px, anchorPt.py, anchorPt.px + vx, anchorPt.py + vy, '#3b82f6', 6);
                         drawSmartLabel(ctx, `(${idx + 1})`, anchorPt.px - 15, anchorPt.py - 10, { textColor: '#1e293b' });
                     }
                 }
@@ -1497,95 +1520,44 @@
 
                 for (let i = 0; i < graphState.path.length - 1; i++) {
                     let p1 = graphState.path[i], p2 = graphState.path[i+1];
-                    if (graphState.status === 'optimal' && graphState.data.vertex2 && i === graphState.path.length - 2) continue;
-
                     if (Math.abs(p1.x - p2.x) > 1e-5 || Math.abs(p1.y - p2.y) > 1e-5) {
                         drawMidArrow(toCx(p1.x), toCy(p1.y), toCx(p2.x), toCy(p2.y), '#16a34a');
                     }
                 }
 
-                const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-                let phase1Idx = 0, phase2Idx = 0, stdIdx = 0;
+                let countA = 1, countB = 1;
                 let isTwoPhase = graphState.path.some(p => p.phase === "Pha 1");
 
                 for (let i = 0; i < graphState.path.length; i++) {
                     let px = toCx(graphState.path[i].x);
                     let py = toCy(graphState.path[i].y);
 
-                    if(!isVisible(px, py, 10)) {
-                        if (isTwoPhase) {
-                            if (graphState.path[i].phase === "Pha 1") phase1Idx++; else phase2Idx++;
-                        } else {
-                            stdIdx++;
-                        }
-                        continue;
-                    }
+                    if(!isVisible(px, py, 10)) continue;
 
-                    let isOptimalPoint = false;
-                    if (graphState.status === 'optimal') {
-                        if (i === graphState.path.length - 1) isOptimalPoint = true;
-                        if (graphState.data.vertex2 && i === graphState.path.length - 2) isOptimalPoint = true;
-                    }
-
-                    if (!isOptimalPoint) {
-                        ctx.beginPath();
-                        ctx.arc(px, py, 5, 0, 2*Math.PI);
-                        ctx.fillStyle = (i === 0) ? '#3b82f6' : '#22c55e';
-                        ctx.fill();
-                        ctx.strokeStyle = '#ffffff';
-                        ctx.lineWidth = 1.5;
-                        ctx.stroke();
-                    }
+                    ctx.beginPath();
+                    ctx.arc(px, py, 5, 0, 2*Math.PI);
+                    
+                    if (i === 0) ctx.fillStyle = '#3b82f6'; // Start (Blue)
+                    else if (i === graphState.path.length - 1 && graphState.status === 'optimal') ctx.fillStyle = '#10b981'; // End (Emerald)
+                    else ctx.fillStyle = '#22c55e'; // Intermediate (Green)
+                    
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
 
                     let label = "";
                     if (isTwoPhase) {
-                        if (graphState.path[i].phase === "Pha 1") {
-                            label = `${alphabet[phase1Idx % 26]}\u2081`; 
-                            phase1Idx++;
-                        } else {
-                            label = `${alphabet[phase2Idx % 26]}\u2082`;
-                            phase2Idx++;
-                        }
+                        if (graphState.path[i].phase === "Pha 1") label = `A${countA++}`;
+                        else label = `B${countB++}`;
                     } else {
-                        label = `${alphabet[stdIdx % 26]}`;
-                        stdIdx++;
+                        label = `A${countA++}`;
                     }
 
                     let coordText = `${label} (${formatNum(graphState.path[i].x)}, ${formatNum(graphState.path[i].y)})`;
                     let labelColor = (isTwoPhase && graphState.path[i].phase !== "Pha 1") ? '#059669' : '#2563eb';
-                    if (isOptimalPoint) labelColor = '#b91c1c'; // Màu đỏ cho nhãn nghiệm tối ưu
                     
                     drawSmartLabel(ctx, coordText, px + 10, py - 10, { textColor: labelColor });
-                }
-            }
-
-            if (graphState.status === 'optimal') {
-                let px1 = toCx(graphState.data.vertex1[0]);
-                let py1 = toCy(graphState.data.vertex1[1]);
-
-                ctx.lineWidth = 2.5; 
-                ctx.strokeStyle = '#ef4444'; 
-                ctx.fillStyle = '#ef4444';
-
-                if (graphState.data.vertex2) {
-                    let px2 = toCx(graphState.data.vertex2[0]);
-                    let py2 = toCy(graphState.data.vertex2[1]);
-
-                    ctx.beginPath();
-                    ctx.moveTo(px1, py1);
-                    ctx.lineTo(px2, py2);
-                    ctx.stroke();
-
-                    ctx.beginPath(); ctx.arc(px1, py1, 5, 0, 2*Math.PI); ctx.fill();
-                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
-                    
-                    ctx.beginPath(); ctx.arc(px2, py2, 5, 0, 2*Math.PI); ctx.fill();
-                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
-                } else {
-                    ctx.beginPath(); ctx.arc(px1, py1, 5, 0, 2*Math.PI); ctx.fill();
-                    ctx.strokeStyle = '#ffffff';
-                    ctx.lineWidth = 1.5;
-                    ctx.stroke();
                 }
             }
         }
