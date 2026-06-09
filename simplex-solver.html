@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Công cụ giải Quy hoạch tuyến tính</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .step-card { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .equation-font {
+            font-family: 'Fira Code', 'Courier New', Courier, monospace;
+            background-color: #f1f5f9;
+            padding: 1.25rem;
+            border-radius: 0.75rem;
+            border: 1px solid #e2e8f0;
+            line-height: 1.8;
+            font-size: 0.95rem;
+            overflow-x: auto;
+        }
+        .var-entering { color: #2563eb; font-weight: bold; background: #dbeafe; padding: 0 2px; }
+        .var-leaving { color: #dc2626; font-weight: bold; background: #fee2e2; padding: 0 2px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-20">
+
+    <div class="max-w-5xl mx-auto px-4 py-8">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold text-indigo-800 mb-2">Công cụ giải Quy hoạch tuyến tính</h1>
+            <p class="text-slate-500 text-sm">Hỗ trợ thuật toán 2 Pha, Đơn hình đối ngẫu và Phương pháp Hình học biểu diễn đường đi (n=2)</p>
+        </header>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8">
+            <h2 class="text-xl font-bold mb-4 flex items-center text-slate-700">
+                <svg class="w-5 h-5 mr-2 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                Khởi tạo bài toán
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Số biến (n)</label>
+                    <input type="number" id="numVars" value="2" min="1" class="w-full border-slate-200 rounded-xl px-4 py-2 focus:ring-2 focus:ring-indigo-500 outline-none transition-all" onchange="toggleGraphOption()">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Số ràng buộc (m)</label>
+                    <input type="number" id="numCons" value="2" min="1" class="w-full border-slate-200 rounded-xl px-4 py-2 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Hàm mục tiêu</label>
+                    <select id="objType" class="w-full border-slate-200 rounded-xl px-4 py-2 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                        <option value="max" selected>Max Z</option>
+                        <option value="min">Min Z</option>
+                    </select>
+                </div>
+                <div class="flex items-end">
+                    <button onclick="generateInputs()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-xl shadow-md shadow-indigo-200 transition-all active:scale-95">
+                        Tạo bảng
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="inputArea" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8">
+            <div class="mb-8">
+                <h3 class="font-bold text-slate-700 mb-2 flex items-center">
+                    <span class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mr-2 text-sm">1</span>
+                    Hàm mục tiêu <span id="objTypeLabel" class="ml-1 text-indigo-600 font-bold"></span>
+                </h3>
+                <p class="text-xs text-slate-400 mb-3 italic">Mẹo: Bạn có thể nhập số thập phân hoặc phân số (vd: 1/2, -3/4).</p>
+                <div id="objContainer" class="flex flex-wrap items-center gap-3 p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300"></div>
+            </div>
+
+            <div class="mb-8">
+                <h3 class="font-bold text-slate-700 mb-4 flex items-center">
+                    <span class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mr-2 text-sm">2</span>
+                    Các ràng buộc
+                </h3>
+                <div id="consContainer" class="space-y-3"></div>
+            </div>
+
+            <div class="mb-8">
+                <h3 class="font-bold text-slate-700 mb-4 flex items-center">
+                    <span class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mr-2 text-sm">3</span>
+                    Ràng buộc dấu của biến
+                </h3>
+                <div id="boundsContainer" class="flex flex-wrap gap-4 p-4 bg-slate-50 rounded-xl border border-slate-200"></div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-4 pt-6 border-t border-slate-100">
+                <div class="flex flex-wrap items-center gap-4">
+                    <div class="flex items-center gap-3 bg-slate-100 p-2 rounded-xl">
+                        <span class="text-sm font-bold text-slate-600 ml-2">PP Giải & Chọn biến:</span>
+                        <select id="pivotRule" class="bg-white border-none rounded-lg text-sm font-semibold py-1 px-3 shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <option value="primal">Đơn hình gốc</option>
+                            <option value="bland">Quy tắc Bland</option>
+                            <option value="dual">Đơn hình đối ngẫu</option>
+                        </select>
+                    </div>
+                    <div id="graphToggleWrapper" class="flex items-center gap-2 bg-indigo-50 border border-indigo-100 p-2 pl-3 pr-4 rounded-xl cursor-pointer hover:bg-indigo-100 transition-colors shadow-sm">
+                        <input type="checkbox" id="enableGraph" class="w-4 h-4 text-indigo-600 rounded border-indigo-300 focus:ring-indigo-500 cursor-pointer" checked>
+                        <label for="enableGraph" class="text-sm font-bold text-indigo-700 cursor-pointer select-none">Vẽ Đồ thị & Đường đi (n=2)</label>
+                    </div>
+                </div>
+                <button onclick="solve()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-10 rounded-xl shadow-lg shadow-emerald-100 transition-all active:scale-95">
+                    Chuẩn hóa & Giải
+                </button>
+            </div>
+        </div>
+
+        <div id="stepsArea" class="space-y-10"></div>
+
+        <div id="finalResult" class="hidden bg-slate-900 text-white rounded-2xl shadow-2xl p-8 mt-10 border-t-4 border-indigo-500">
+            <h2 class="text-2xl font-bold mb-6 text-indigo-400 flex items-center">
+                <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                Kết luận bài toán
+            </h2>
+            <div id="finalOutput" class="text-lg"></div>
+            
+            <div id="graphContainer" class="hidden mt-10 pt-8 border-t border-slate-700">
+                <h3 class="text-xl font-bold mb-4 text-indigo-300 flex items-center">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path></svg>
+                    Minh họa phương pháp hình học & Đường đi thuật toán
+                </h3>
+                <div class="bg-slate-800 rounded-xl p-2 md:p-4 flex flex-col md:flex-row gap-6">
+                    <div class="flex-1 overflow-hidden bg-[#f8fafc] rounded-lg shadow-inner relative border border-slate-600 flex flex-col" style="height: 550px;">
+                        
+                        <div class="absolute top-3 right-3 z-10 flex gap-2">
+                            <button onclick="resetGraphView()" class="bg-white/95 hover:bg-white text-slate-800 font-semibold py-1.5 px-3 rounded shadow border border-slate-200 text-xs flex items-center transition-all" title="Khôi phục góc nhìn gốc">
+                                <svg class="w-4 h-4 mr-1 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
+                                Reset View
+                            </button>
+                        </div>
+                        <div class="text-[11px] text-slate-600 absolute bottom-3 left-3 z-10 select-none bg-white/90 px-2 py-1 rounded shadow-sm border border-slate-200">
+                            <span class="font-bold text-slate-800">🖱️ Tương tác:</span> Cuộn chuột: Thu/Phóng • Kéo thả: Di chuyển
+                        </div>
+
+                        <canvas id="lpCanvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+                    </div>
+                    
+                    <div class="w-full md:w-64 space-y-4">
+                        <div class="bg-slate-900 p-4 rounded-lg border border-slate-700 text-sm shadow-inner">
+                            <h4 class="font-bold text-slate-300 mb-3 border-b border-slate-700 pb-2">Chú giải</h4>
+                            <ul class="space-y-3 text-slate-400">
+                                <li class="flex items-center"><span class="w-4 h-4 rounded bg-[rgba(52,211,153,0.3)] border border-emerald-500 mr-3"></span> Miền chấp nhận</li>
+                                <li class="flex items-center"><span class="w-4 h-0.5 bg-slate-500 mr-3"></span> Các đường ràng buộc</li>
+                                <li class="flex items-center"><span class="w-4 text-center mr-3 font-bold text-blue-500">→</span> Hướng miền ràng buộc</li>
+                                <li class="flex items-center"><span class="w-4 h-0.5 bg-red-500 border-t-2 border-dashed mr-3"></span> Đường mục tiêu Z</li>
+                                <li class="flex items-center text-red-400"><span class="w-4 text-center mr-3 font-bold">→</span> Hướng trượt Z</li>
+                                <li class="flex items-center"><span class="w-4 h-0.5 bg-green-500 mr-3 relative"><span class="absolute w-2 h-2 rounded-full bg-green-500 -top-[3px] left-1"></span></span> Đường đi thuật toán</li>
+                                <li class="flex items-center"><span class="w-3 h-3 rounded-full bg-red-500 mr-3"></span> Điểm / Đoạn tối ưu</li>
+                            </ul>
+                            <div id="vertexLegend" class="mt-4 pt-3 border-t border-slate-700 text-xs text-slate-300">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let numVars, numCons;
+        let isMax = false;
+        const EPSILON = 1e-9; 
+        
+        let globalDictCount = 1;
+
+        let origProblem = {
+            obj: { c1: 0, c2: 0, isMax: false },
+            cons: [],
+            bounds: { b1: 'ge', b2: 'ge' }
+        };
+
+        let graphState = {
+            data: null, status: null, path: null,
+            minX: 0, maxX: 10, minY: 0, maxY: 10,
+            width: 0, height: 0, ineqs: [], renderPending: false
+        };
+        let viewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
+        let isDraggingGraph = false;
+        let dragStartPt = { x: 0, y: 0 };
+        let canvasEventsInitialized = false;
+
+        function toggleGraphOption() {
+            let n = parseInt(document.getElementById('numVars').value);
+            const wrapper = document.getElementById('graphToggleWrapper');
+            if (n === 2) {
+                wrapper.classList.remove('hidden');
+                wrapper.classList.add('flex');
+            } else {
+                wrapper.classList.add('hidden');
+                wrapper.classList.remove('flex');
+                document.getElementById('enableGraph').checked = false;
+            }
+        }
+
+        function generateInputs() {
+            numVars = parseInt(document.getElementById('numVars').value);
+            numCons = parseInt(document.getElementById('numCons').value);
+            isMax = document.getElementById('objType').value === 'max';
+            document.getElementById('objTypeLabel').innerText = isMax ? "(Max Z = ...)" : "(Min Z = ...)";
+            
+            toggleGraphOption();
+
+            const objContainer = document.getElementById('objContainer');
+            const consContainer = document.getElementById('consContainer');
+            const boundsContainer = document.getElementById('boundsContainer');
+            const inputArea = document.getElementById('inputArea');
+
+            objContainer.innerHTML = 'Z = ';
+            for (let j = 1; j <= numVars; j++) {
+                objContainer.innerHTML += `
+                    <div class="flex items-center gap-1">
+                        <input type="text" id="obj_${j}" value="" class="w-16 p-1 text-center border rounded-lg focus:ring-2 focus:ring-indigo-400 outline-none" placeholder="0">
+                        <span class="text-sm font-medium">x<sub>${j}</sub></span>
+                        ${j < numVars ? '<span class="text-slate-400">+</span>' : ''}
+                    </div>`;
+            }
+
+            consContainer.innerHTML = '';
+            for (let i = 1; i <= numCons; i++) {
+                let rowHtml = `<div class="flex flex-wrap items-center gap-3 p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+                    <span class="text-xs font-bold text-slate-400 w-8 text-center">${i}</span>`;
+                for (let j = 1; j <= numVars; j++) {
+                    rowHtml += `
+                        <div class="flex items-center gap-1">
+                            <input type="text" id="a_${i}_${j}" value="" class="w-16 p-1 text-center border rounded-lg focus:ring-2 focus:ring-indigo-400 outline-none" placeholder="0">
+                            <span class="text-sm font-medium">x<sub>${j}</sub></span>
+                            ${j < numVars ? '<span class="text-slate-300">+</span>' : ''}
+                        </div>`;
+                }
+                
+                rowHtml += `
+                    <select id="sign_${i}" class="px-2 py-1 bg-slate-100 border-none rounded font-black text-indigo-500 focus:ring-2 focus:ring-indigo-400 outline-none">
+                        <option value="<=" selected>&le;</option>
+                        <option value=">=">&ge;</option>
+                        <option value="=">=</option>
+                    </select>
+                    <input type="text" id="b_${i}" value="" class="w-20 p-1 text-center border-2 border-indigo-100 rounded-lg font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="0">
+                </div>`;
+                consContainer.innerHTML += rowHtml;
+            }
+
+            boundsContainer.innerHTML = '';
+            for (let j = 1; j <= numVars; j++) {
+                boundsContainer.innerHTML += `
+                    <div class="flex items-center bg-white p-2 rounded-lg border border-slate-200 shadow-sm">
+                        <span class="text-sm font-bold mr-2">x<sub>${j}</sub></span>
+                        <select id="bound_${j}" class="bg-slate-50 border-none rounded text-sm py-1 px-2 outline-none focus:ring-2 focus:ring-indigo-400">
+                            <option value="ge" selected>&ge; 0</option>
+                            <option value="le">&le; 0</option>
+                            <option value="free">Tự do (Tùy ý)</option>
+                        </select>
+                    </div>
+                `;
+            }
+
+            inputArea.classList.remove('hidden');
+            document.getElementById('stepsArea').innerHTML = '';
+            document.getElementById('finalResult').classList.add('hidden');
+            document.getElementById('graphContainer').classList.add('hidden');
+        }
+
+        function parseInput(val) {
+            if (!val) return 0;
+            val = val.toString().trim();
+            if (val.includes('/')) {
+                const parts = val.split('/');
+                if (parts.length === 2) {
+                    const num = parseFloat(parts[0]);
+                    const den = parseFloat(parts[1]);
+                    if (den !== 0 && !isNaN(num) && !isNaN(den)) return num / den;
+                }
+            }
+            const parsed = parseFloat(val);
+            return isNaN(parsed) ? 0 : parsed;
+        }
+
+        function cleanDict(dict) {
+            if (Math.abs(dict.obj.z0) < EPSILON) dict.obj.z0 = 0;
+            for (let k in dict.obj.coeffs) {
+                if (Math.abs(dict.obj.coeffs[k]) < EPSILON) dict.obj.coeffs[k] = 0;
+            }
+            for (let r in dict.rows) {
+                if (Math.abs(dict.rows[r].constant) < EPSILON) dict.rows[r].constant = 0;
+                for (let c in dict.rows[r].coeffs) {
+                    if (Math.abs(dict.rows[r].coeffs[c]) < EPSILON) dict.rows[r].coeffs[c] = 0;
+                }
+            }
+            return dict;
+        }
+
+        function formatNum(value) {
+            if (Math.abs(value) < EPSILON) return "0";
+            let tolerance = 1e-6; 
+            if (Math.abs(Math.round(value) - value) < tolerance) {
+                return Math.round(value).toString();
+            }
+
+            let sign = value < 0 ? "-" : "";
+            let x = Math.abs(value);
+            let h1 = 1, h2 = 0, k1 = 0, k2 = 1;
+            let b = x;
+            let maxIter = 50; 
+            let iter = 0;
+            
+            do {
+                let a = Math.floor(b);
+                let aux = h1; h1 = a * h1 + h2; h2 = aux;
+                aux = k1; k1 = a * k1 + k2; k2 = aux;
+                b = 1 / (b - a);
+                iter++;
+            } while (Math.abs(x - h1 / k1) > x * tolerance && k1 < 10000 && iter < maxIter);
+
+            if (k1 === 1 || k1 === 0) return sign + h1.toString();
+            return sign + h1 + "/" + k1;
+        }
+
+        function formatTerm(coeff, varIdx, isFirst, varNames, numStdVars) {
+            if (Math.abs(coeff) < EPSILON) return "";
+            let sign = coeff > 0 ? " + " : " - ";
+            if (isFirst && coeff > 0) sign = "";
+            if (isFirst && coeff < 0) sign = "-";
+            
+            let absCoeff = Math.abs(coeff);
+            let coeffStr = Math.abs(absCoeff - 1) < EPSILON ? "" : formatNum(absCoeff);
+            
+            let varName = "";
+            let vId = parseInt(varIdx); 
+            if (vId === 0) varName = "x<sub>0</sub>";
+            else if (vId <= numStdVars) varName = varNames[vId];
+            else varName = `w<sub>${vId - numStdVars}</sub>`;
+            
+            return `${sign}${coeffStr}${varName}`;
+        }
+
+        function formatLinearExpr(coeffs, varNames) {
+            let str = "";
+            let hasTerms = false;
+            for(let i=0; i<coeffs.length; i++) {
+                if (Math.abs(coeffs[i]) >= EPSILON) {
+                    let sign = coeffs[i] > 0 ? " + " : " - ";
+                    if (!hasTerms && coeffs[i] > 0) sign = "";
+                    if (!hasTerms && coeffs[i] < 0) sign = "-";
+                    let absVal = Math.abs(coeffs[i]);
+                    let cStr = Math.abs(absVal - 1) < EPSILON ? "" : formatNum(absVal);
+                    str += `${sign}${cStr}${varNames[i+1]}`;
+                    hasTerms = true;
+                }
+            }
+            return hasTerms ? str : "0";
+        }
+
+        function renderPreProcessing(objInfo, consList, boundsInfo) {
+            const stepsArea = document.getElementById('stepsArea');
+            let html = `
+                <div class="step-card bg-indigo-50 border border-indigo-200 p-6 rounded-2xl shadow-sm mb-6">
+                    <h3 class="font-bold text-lg text-indigo-800 mb-4 flex items-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
+                        Bước tiền xử lý: Đưa bài toán về Dạng Chuẩn
+                    </h3>
+                    <div class="equation-font text-slate-800 space-y-4">`;
+
+            if (boundsInfo.logs.length > 0) {
+                html += `<div><span class="font-bold text-indigo-600">1. Xử lý dấu của biến:</span><ul class="list-disc pl-8 mt-1 text-sm text-slate-700">`;
+                boundsInfo.logs.forEach(log => html += `<li>${log}</li>`);
+                html += `</ul></div>`;
+            }
+
+            html += `<div><span class="font-bold text-indigo-600">2. Hàm mục tiêu (Chuẩn hóa thành Min):</span>`;
+            if (isMax) {
+                html += `<div class="pl-4 text-sm mt-1 text-slate-700">Bài toán gốc Max Z. Chuyển thành Min (-Z).</div>`;
+                html += `<div class="pl-4 font-bold mt-1 text-blue-800">Min (-Z) = ${formatLinearExpr(objInfo.coeffs, objInfo.names)}</div>`;
+            } else {
+                html += `<div class="pl-4 text-sm mt-1 text-slate-700">Giữ nguyên Min Z.</div>`;
+                html += `<div class="pl-4 font-bold mt-1 text-blue-800">Min Z = ${formatLinearExpr(objInfo.coeffs, objInfo.names)}</div>`;
+            }
+            html += `</div>`;
+
+            html += `<div><span class="font-bold text-indigo-600">3. Các ràng buộc (đưa về &le;):</span><div class="pl-4 mt-1 space-y-1">`;
+            consList.forEach(c => {
+                html += `<div>${formatLinearExpr(c.a, objInfo.names)} &le; ${formatNum(c.b)}</div>`;
+            });
+            html += `</div></div>`;
+
+            html += `<div><span class="font-bold text-indigo-600">4. Điều kiện chuẩn:</span><div class="pl-4 mt-1">`;
+            let stdVarsArr = [];
+            for(let i=1; i<=objInfo.names.length-1; i++) stdVarsArr.push(objInfo.names[i]);
+            html += `${stdVarsArr.join(', ')} &ge; 0</div></div>`;
+
+            html += `</div></div>`;
+            stepsArea.innerHTML += html;
+        }
+
+        function getDictLabel() {
+            if (globalDictCount === 1) {
+                globalDictCount++;
+                return "Từ vựng xuất phát";
+            } else {
+                let label = `Từ vựng ${globalDictCount}`;
+                globalDictCount++;
+                return label;
+            }
+        }
+
+        function solve() {
+            const rule = document.getElementById('pivotRule').value;
+            const stepsArea = document.getElementById('stepsArea');
+            stepsArea.innerHTML = '';
+            document.getElementById('finalResult').classList.add('hidden');
+            document.getElementById('graphContainer').classList.add('hidden');
+            
+            globalDictCount = 1; // Reset lại biến đếm
+
+            let varNames = [""]; 
+            let origToStd = {}; 
+            let boundsLogs = [];
+            let stdVarIndex = 1;
+
+            origProblem.obj.isMax = isMax;
+            origProblem.cons = [];
+            
+            for (let j = 1; j <= numVars; j++) {
+                let bType = document.getElementById(`bound_${j}`).value;
+                if(numVars === 2) {
+                    if (j === 1) origProblem.bounds.b1 = bType;
+                    if (j === 2) origProblem.bounds.b2 = bType;
+                }
+
+                if (bType === 'ge') {
+                    varNames[stdVarIndex] = `x<sub>${j}</sub>`;
+                    origToStd[j] = { type: 'ge', vars: [stdVarIndex] };
+                    stdVarIndex++;
+                } else if (bType === 'le') {
+                    varNames[stdVarIndex] = `x'<sub>${j}</sub>`;
+                    boundsLogs.push(`Vì x<sub>${j}</sub> &le; 0, đặt x<sub>${j}</sub> = -x'<sub>${j}</sub> (với x'<sub>${j}</sub> &ge; 0)`);
+                    origToStd[j] = { type: 'le', vars: [stdVarIndex] };
+                    stdVarIndex++;
+                } else if (bType === 'free') {
+                    varNames[stdVarIndex] = `x<sup>+</sup><sub>${j}</sub>`;
+                    varNames[stdVarIndex+1] = `x<sup>-</sup><sub>${j}</sub>`;
+                    boundsLogs.push(`Vì x<sub>${j}</sub> tùy ý, đặt x<sub>${j}</sub> = x<sup>+</sup><sub>${j}</sub> - x<sup>-</sup><sub>${j}</sub>`);
+                    origToStd[j] = { type: 'free', vars: [stdVarIndex, stdVarIndex+1] };
+                    stdVarIndex += 2;
+                }
+            }
+            let numStdVars = stdVarIndex - 1;
+
+            let standardObj = []; 
+            for (let j = 1; j <= numVars; j++) {
+                let val = parseInput(document.getElementById(`obj_${j}`).value);
+                if (numVars === 2) {
+                    if (j===1) origProblem.obj.c1 = val;
+                    if (j===2) origProblem.obj.c2 = val;
+                }
+
+                let c = isMax ? -val : val; 
+                
+                let mapping = origToStd[j];
+                if (mapping.type === 'ge') standardObj.push(c);
+                else if (mapping.type === 'le') standardObj.push(-c);
+                else if (mapping.type === 'free') { standardObj.push(c); standardObj.push(-c); }
+            }
+
+            let standardCons = [];
+            for (let i = 0; i < numCons; i++) {
+                let b = parseInput(document.getElementById(`b_${i+1}`).value);
+                let sign = document.getElementById(`sign_${i+1}`).value;
+                
+                let a_orig = [];
+                for (let j = 0; j < numVars; j++) a_orig.push(parseInput(document.getElementById(`a_${i+1}_${j+1}`).value));
+
+                if(numVars === 2) {
+                    origProblem.cons.push({
+                        a1: a_orig[0], a2: a_orig[1], sign: sign, b: b
+                    });
+                }
+
+                let a_std = [];
+                for (let j = 1; j <= numVars; j++) {
+                    let val = a_orig[j-1];
+                    let mapping = origToStd[j];
+                    if (mapping.type === 'ge') a_std.push(val);
+                    else if (mapping.type === 'le') a_std.push(-val);
+                    else if (mapping.type === 'free') { a_std.push(val); a_std.push(-val); }
+                }
+
+                if (sign === '<=') standardCons.push({ a: a_std, b: b });
+                else if (sign === '>=') standardCons.push({ a: a_std.map(x => -x), b: -b });
+                else if (sign === '=') {
+                    standardCons.push({ a: a_std, b: b });
+                    standardCons.push({ a: a_std.map(x => -x), b: -b });
+                }
+            }
+
+            renderPreProcessing({ coeffs: standardObj, names: varNames }, standardCons, { logs: boundsLogs });
+
+            let basicVars = [];
+            let nonBasicVars = [];
+            for (let j = 1; j <= numStdVars; j++) nonBasicVars.push(j);
+            
+            let dictionary = { obj: { z0: 0, coeffs: {} }, rows: {} };
+            nonBasicVars.forEach((v, idx) => { dictionary.obj.coeffs[v] = standardObj[idx]; });
+
+            let hasNegativeB = false;
+            let minB = 0;
+            let minBRow = -1;
+
+            for (let i = 0; i < standardCons.length; i++) {
+                let b = standardCons[i].b;
+                let rowCoeffs = {};
+                for (let j = 0; j < numStdVars; j++) {
+                    rowCoeffs[nonBasicVars[j]] = -standardCons[i].a[j];
+                }
+
+                let basicVarIndex = numStdVars + i + 1; 
+                basicVars.push(basicVarIndex);
+                dictionary.rows[basicVarIndex] = { constant: b, coeffs: rowCoeffs };
+
+                if (b < -EPSILON) {
+                    hasNegativeB = true;
+                    if (b < minB) { minB = b; minBRow = basicVarIndex; }
+                }
+            }
+            
+            dictionary = cleanDict(dictionary);
+
+            const renderWrapper = (dict, basic, nonBasic, label, e, l, cycleStep, currentPhase) => {
+                renderStep(dict, basic, nonBasic, label, e, l, cycleStep, varNames, numStdVars, currentPhase);
+            };
+
+            // TRACKING PATH
+            let vertexPath = [];
+            const onStepRecord = (dict, basic, phase) => {
+                if (numVars === 2) {
+                    let coords = extractOriginalValues(dict, basic, origToStd, numVars, numStdVars);
+                    let newPt = {x: coords[0], y: coords[1], phase: phase};
+                    if (vertexPath.length > 0) {
+                        let lastPt = vertexPath[vertexPath.length - 1];
+                        if (Math.abs(newPt.x - lastPt.x) < EPSILON && Math.abs(newPt.y - lastPt.y) < EPSILON) {
+                            return; 
+                        }
+                    }
+                    vertexPath.push(newPt);
+                }
+            };
+
+            let isGraphEnabled = document.getElementById('enableGraph') && document.getElementById('enableGraph').checked && numVars === 2;
+            let finalResult;
+            let isTwoPhase = false;
+
+            // --- XỬ LÝ PHA 1 ---
+            if (hasNegativeB) {
+                isTwoPhase = true;
+                if (rule === 'dual') {
+                    stepsArea.innerHTML += `<div class="bg-blue-50 border border-blue-200 p-6 rounded-2xl text-blue-800 shadow-sm mb-6">
+                        <h3 class="font-bold text-lg mb-2">Pha 1: Đơn hình đối ngẫu</h3>
+                        <p>Hệ số tự do có giá trị âm. Áp dụng thuật toán Đơn hình đối ngẫu để tìm phương án khả thi xuất phát.</p>
+                    </div>`;
+                    
+                    let phase1Result = runDualSimplexPhase1(dictionary, basicVars, nonBasicVars, varNames, numStdVars, renderWrapper, onStepRecord);
+                    
+                    if (phase1Result.status === 'infeasible') {
+                        showFinal('infeasible', { reason: 'dual' }, isGraphEnabled, vertexPath);
+                        return;
+                    } else if (phase1Result.status === 'cycle') {
+                        showFinal('cycle', null, isGraphEnabled, vertexPath);
+                        return; 
+                    }
+                    
+                    dictionary = phase1Result.dict; 
+                    basicVars = phase1Result.basic.map(Number); 
+                    nonBasicVars = phase1Result.nonBasic.map(Number);
+
+                    stepsArea.innerHTML += `<div class="bg-green-50 border border-green-200 p-6 rounded-2xl text-green-800 shadow-sm my-6">
+                        <h3 class="font-bold text-lg">Hoàn thành Pha 1</h3>
+                        <p>Tất cả hệ số tự do b<sub>i</sub> &ge; 0. Đã tìm được phương án cơ sở khả thi. Chuyển sang Pha 2.</p>
+                    </div>`;
+                } else {
+                    stepsArea.innerHTML += `<div class="bg-blue-50 border border-blue-200 p-6 rounded-2xl text-blue-800 shadow-sm mb-6">
+                        <h3 class="font-bold text-lg mb-2">Pha 1: Đơn hình gốc</h3>
+                        <p>Hệ số tự do có giá trị âm. Thêm biến phụ x<sub>0</sub> và giải bài toán phụ Min &xi; = x<sub>0</sub>.</p>
+                    </div>`;
+                    
+                    let origObj = JSON.parse(JSON.stringify(dictionary.obj)); 
+                    nonBasicVars.push(0);
+                    for(let bKey in dictionary.rows) dictionary.rows[bKey].coeffs[0] = 1; 
+                    
+                    dictionary.obj = { z0: 0, coeffs: { 0: 1 } };
+                    for(let v of nonBasicVars) { if (v !== 0) dictionary.obj.coeffs[v] = 0; }
+
+                    onStepRecord(dictionary, basicVars, "Pha 1");
+                    renderWrapper(dictionary, basicVars, nonBasicVars, getDictLabel(), 0, minBRow, false, "Pha 1");
+
+                    dictionary = pivot(dictionary, 0, minBRow);
+                    basicVars = basicVars.map(v => parseInt(v) === minBRow ? 0 : parseInt(v));
+                    nonBasicVars = nonBasicVars.map(v => parseInt(v) === 0 ? minBRow : parseInt(v));
+
+                    let phase1Result = runSimplexLoop(dictionary, basicVars, nonBasicVars, rule, "Pha 1", renderWrapper, onStepRecord);
+                    
+                    if (phase1Result.status === 'unbounded') {
+                        showFinal('unbounded', { stepName: phase1Result.stepName }, isGraphEnabled, vertexPath);
+                        return;
+                    } else if (phase1Result.status === 'cycle') {
+                        showFinal('cycle', null, isGraphEnabled, vertexPath);
+                        return;
+                    }
+                    
+                    dictionary = phase1Result.dict; 
+                    basicVars = phase1Result.basic.map(Number); 
+                    nonBasicVars = phase1Result.nonBasic.map(Number);
+
+                    if (dictionary.obj.z0 > EPSILON) {
+                        showFinal('infeasible', { reason: 'primal', z0Val: dictionary.obj.z0 }, isGraphEnabled, vertexPath);
+                        return;
+                    }
+
+                    stepsArea.innerHTML += `<div class="bg-green-50 border border-green-200 p-6 rounded-2xl text-green-800 shadow-sm my-6">
+                        <h3 class="font-bold text-lg">Hoàn thành Pha 1</h3>
+                        <p>Đã tìm được phương án cơ sở khả thi (x<sub>0</sub> = 0). Chuyển sang Pha 2.</p>
+                    </div>`;
+
+                    if (basicVars.includes(0)) {
+                        let pivotVar = nonBasicVars.find(v => Math.abs(dictionary.rows[0].coeffs[v]) > EPSILON);
+                        if (pivotVar !== undefined) {
+                             dictionary = pivot(dictionary, pivotVar, 0);
+                             basicVars = basicVars.map(v => parseInt(v) === 0 ? parseInt(pivotVar) : parseInt(v));
+                             nonBasicVars = nonBasicVars.map(v => parseInt(v) === parseInt(pivotVar) ? 0 : parseInt(v));
+                        } else {
+                            basicVars = basicVars.filter(v => parseInt(v) !== 0);
+                            delete dictionary.rows[0];
+                        }
+                    }
+
+                    nonBasicVars = nonBasicVars.filter(v => parseInt(v) !== 0);
+                    for(let bKey in dictionary.rows) delete dictionary.rows[bKey].coeffs[0];
+
+                    dictionary.obj = { z0: origObj.z0, coeffs: {} };
+                    let newObjCoeffs = {};
+                    let newZ0 = origObj.z0;
+                    
+                    for (let j = 1; j <= numStdVars; j++) {
+                        let c_j = standardObj[j-1]; 
+                        if (Math.abs(c_j) > EPSILON) {
+                            if (nonBasicVars.includes(j)) {
+                                newObjCoeffs[j] = (newObjCoeffs[j] || 0) + c_j;
+                            } else if (basicVars.includes(j)) {
+                                let rowDef = dictionary.rows[j];
+                                newZ0 += c_j * rowDef.constant;
+                                for (let v of nonBasicVars) {
+                                    newObjCoeffs[v] = (newObjCoeffs[v] || 0) + c_j * (rowDef.coeffs[v] || 0);
+                                }
+                            }
+                        }
+                    }
+                    dictionary.obj.z0 = newZ0; dictionary.obj.coeffs = newObjCoeffs;
+                    for(let v of nonBasicVars) { if(dictionary.obj.coeffs[v] === undefined) dictionary.obj.coeffs[v] = 0; }
+                    
+                    dictionary = cleanDict(dictionary);
+                }
+            }
+
+            if (isTwoPhase) {
+                globalDictCount = 1;
+            }
+            let currentPhase = isTwoPhase ? "Pha 2" : "Giải";
+            let phase2Rule = rule === 'dual' ? 'standard' : rule;
+            finalResult = runSimplexLoop(dictionary, basicVars, nonBasicVars, phase2Rule, currentPhase, renderWrapper, onStepRecord);
+            
+            if (finalResult.status === 'unbounded') {
+                showFinal('unbounded', { stepName: finalResult.stepName }, isGraphEnabled, vertexPath);
+                return;
+            } else if (finalResult.status === 'cycle') {
+                showFinal('cycle', null, isGraphEnabled, vertexPath);
+                return;
+            } else if (finalResult.status === 'optimal') {
+                let optDict = finalResult.dict;
+                let optBasic = finalResult.basic.map(Number);
+                let optNonBasic = finalResult.nonBasic.map(Number);
+
+                let vertex1 = extractOriginalValues(optDict, optBasic, origToStd, numVars, numStdVars);
+                let vertex2 = null;
+                let isRay = false;
+
+                for (let v of optNonBasic) {
+                    if (Math.abs(optDict.obj.coeffs[v]) < EPSILON) {
+                        let e = v;
+                        let l = -1;
+                        let minRatio = Infinity;
+                        
+                        for (let bVar of optBasic) {
+                            let coeff = optDict.rows[bVar].coeffs[e] || 0;
+                            if (coeff < -EPSILON) {
+                                let bVal = Math.max(0, optDict.rows[bVar].constant);
+                                let ratio = bVal / (-coeff);
+                                if (ratio < minRatio) {
+                                    minRatio = ratio;
+                                    l = bVar;
+                                }
+                            }
+                        }
+                        
+                        if (l !== -1) {
+                            if (minRatio > EPSILON) {
+                                let altDictClone = JSON.parse(JSON.stringify(optDict));
+                                let altDict = pivot(altDictClone, e, l);
+                                let altBasic = optBasic.map(b => parseInt(b) === parseInt(l) ? e : parseInt(b));
+                                let altNonBasic = optNonBasic.map(nb => parseInt(nb) === e ? parseInt(l) : parseInt(nb));
+                                
+                                vertex2 = extractOriginalValues(altDict, altBasic, origToStd, numVars, numStdVars);
+                                
+                                renderWrapper(optDict, optBasic, optNonBasic, "Phát hiện Đa nghiệm: Xoay sang đỉnh tối ưu thay thế", e, l, false, currentPhase);
+                                renderWrapper(altDict, altBasic, altNonBasic, "Từ vựng tối ưu thay thế (Đỉnh phụ)", -1, -1, false, currentPhase);
+                                break;
+                            }
+                        } else {
+                            isRay = true;
+                            break;
+                        }
+                    }
+                }
+
+                let optZ = isMax ? -optDict.obj.z0 : optDict.obj.z0;
+                
+                if (vertex2 && numVars === 2) {
+                    vertexPath.push({x: vertex2[0], y: vertex2[1], phase: currentPhase});
+                }
+
+                showFinal('optimal', { optZ, vertex1, vertex2, isRay, isMax }, isGraphEnabled, vertexPath);
+            }
+        }
+
+        function extractOriginalValues(dict, basic, origToStd, numVars, numStdVars) {
+            let stdVals = new Array(numStdVars + 1).fill(0);
+            basic.forEach(v => { 
+                v = parseInt(v);
+                if(v > 0 && v <= numStdVars) stdVals[v] = dict.rows[v].constant; 
+            });
+            let origVals = [];
+            for (let j = 1; j <= numVars; j++) {
+                let mapping = origToStd[j];
+                if (mapping.type === 'ge') origVals.push(stdVals[mapping.vars[0]]);
+                else if (mapping.type === 'le') origVals.push(-stdVals[mapping.vars[0]]);
+                else if (mapping.type === 'free') origVals.push(stdVals[mapping.vars[0]] - stdVals[mapping.vars[1]]);
+            }
+            return origVals;
+        }
+
+        function runDualSimplexPhase1(dictionary, basicVars, nonBasicVars, varNames, numStdVars, renderFn, onStepFn) {
+            let history = []; let iter = 0; const maxSteps = 100;
+            while (iter <= maxSteps) {
+                if (onStepFn) onStepFn(dictionary, basicVars, "Pha 1");
+
+                let basisKey = [...basicVars].map(Number).sort((a, b) => a - b).join(',');
+                let cycleIndex = history.findIndex(h => h.key === basisKey);
+                if (cycleIndex !== -1) {
+                    renderFn(dictionary, basicVars, nonBasicVars, "Dừng (Lặp vô hạn)", -1, -1, history[cycleIndex].stepName, "Pha 1");
+                    return { status: 'cycle', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+                }
+                
+                let stepName = getDictLabel();
+                let leavingVar = -1; let minB = -EPSILON;
+                for (let bVar of basicVars) {
+                    let bVal = dictionary.rows[bVar].constant;
+                    if (bVal < minB) { minB = bVal; leavingVar = parseInt(bVar); }
+                }
+                if (leavingVar === -1) {
+                    renderFn(dictionary, basicVars, nonBasicVars, `${stepName} (Khả thi)`, -1, -1, false, "Pha 1");
+                    return { status: 'optimal', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+                }
+                let enteringVar = -1; let minRatio = Infinity; let rowCoeffs = dictionary.rows[leavingVar].coeffs; let hasPositiveA = false;
+                for (let nbVar of nonBasicVars) {
+                    let a_j = rowCoeffs[nbVar] || 0;
+                    if (a_j > EPSILON) {
+                        hasPositiveA = true; let c_j = dictionary.obj.coeffs[nbVar] || 0;
+                        if (c_j > -EPSILON) {
+                            let ratio = Math.max(0, c_j) / a_j;
+                            if (ratio < minRatio) { minRatio = ratio; enteringVar = parseInt(nbVar); }
+                        }
+                    }
+                }
+                if (enteringVar === -1 && hasPositiveA) {
+                    for (let nbVar of nonBasicVars) {
+                        if ((rowCoeffs[nbVar] || 0) > EPSILON) { enteringVar = parseInt(nbVar); break; }
+                    }
+                }
+                if (enteringVar === -1) {
+                    renderFn(dictionary, basicVars, nonBasicVars, stepName, enteringVar, leavingVar, false, "Pha 1");
+                    return { status: 'infeasible', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+                }
+                history.push({ stepName: stepName, key: basisKey });
+                renderFn(dictionary, basicVars, nonBasicVars, stepName, enteringVar, leavingVar, false, "Pha 1");
+                dictionary = pivot(dictionary, enteringVar, leavingVar);
+                basicVars = basicVars.map(v => parseInt(v) === leavingVar ? enteringVar : parseInt(v));
+                nonBasicVars = nonBasicVars.map(v => parseInt(v) === enteringVar ? leavingVar : parseInt(v));
+                iter++;
+            }
+            return { status: 'max_iter', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+        }
+
+        function runSimplexLoop(dictionary, basicVars, nonBasicVars, rule, phaseName, renderFn, onStepFn) {
+            let history = []; let iter = 0; const maxSteps = 100;
+            while (iter <= maxSteps) {
+                if (onStepFn) onStepFn(dictionary, basicVars, phaseName);
+
+                let basisKey = [...basicVars].map(Number).sort((a, b) => a - b).join(',');
+                let cycleIndex = history.findIndex(h => h.key === basisKey);
+                if (cycleIndex !== -1) {
+                    renderFn(dictionary, basicVars, nonBasicVars, "Dừng (Lặp vô hạn)", -1, -1, history[cycleIndex].stepName, phaseName);
+                    return { status: 'cycle', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+                }
+                
+                let stepName = getDictLabel();
+                
+                let candidates = nonBasicVars.filter(v => dictionary.obj.coeffs[v] < -EPSILON);
+                let enteringVar = -1; let leavingVar = -1;
+                
+                if (candidates.length > 0) {
+                    if (rule === 'primal' || rule === 'standard') {
+                        enteringVar = candidates.reduce((a, b) => {
+                            if (dictionary.obj.coeffs[a] < dictionary.obj.coeffs[b]) return parseInt(a);
+                            if (dictionary.obj.coeffs[a] > dictionary.obj.coeffs[b]) return parseInt(b);
+                            return parseInt(a) < parseInt(b) ? parseInt(a) : parseInt(b); 
+                        });
+                    } else if (rule === 'bland') { enteringVar = Math.min(...candidates.map(Number)); }
+                    
+                    let minRatio = Infinity;
+                    for (let bVar of basicVars) {
+                        let coeff = dictionary.rows[bVar].coeffs[enteringVar] || 0;
+                        if (coeff < -EPSILON) { 
+                            let bVal = dictionary.rows[bVar].constant;
+                            if (Math.abs(bVal) < EPSILON) bVal = 0; 
+                            let ratio = bVal / (-coeff);
+                            if (ratio < minRatio - EPSILON) {
+                                minRatio = ratio; leavingVar = parseInt(bVar);
+                            } else if (Math.abs(ratio - minRatio) <= EPSILON) {
+                                if (leavingVar === -1 || parseInt(bVar) < leavingVar) leavingVar = parseInt(bVar);
+                            }
+                        }
+                    }
+                }
+                
+                if (candidates.length === 0) {
+                    renderFn(dictionary, basicVars, nonBasicVars, `${stepName} (Tối ưu)`, -1, -1, false, phaseName);
+                    return { status: 'optimal', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars, stepName: stepName };
+                }
+                if (leavingVar === -1) {
+                    renderFn(dictionary, basicVars, nonBasicVars, stepName, enteringVar, -1, false, phaseName);
+                    return { status: 'unbounded', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars, stepName: stepName };
+                }
+                
+                history.push({ stepName: stepName, key: basisKey });
+                renderFn(dictionary, basicVars, nonBasicVars, stepName, enteringVar, leavingVar, false, phaseName);
+                
+                dictionary = pivot(dictionary, enteringVar, leavingVar);
+                basicVars = basicVars.map(v => parseInt(v) === leavingVar ? enteringVar : parseInt(v));
+                nonBasicVars = nonBasicVars.map(v => parseInt(v) === enteringVar ? leavingVar : parseInt(v));
+                iter++;
+            }
+            return { status: 'max_iter', dict: dictionary, basic: basicVars, nonBasic: nonBasicVars };
+        }
+
+        function pivot(dict, e, l) {
+            let newDict = { obj: { z0: 0, coeffs: {} }, rows: {} };
+            let pRow = dict.rows[l]; let pCoeff = pRow.coeffs[e];
+            let newRowE = { constant: -pRow.constant / pCoeff, coeffs: {} };
+            for (let v in pRow.coeffs) {
+                if (parseInt(v) === e) continue;
+                newRowE.coeffs[parseInt(v)] = -pRow.coeffs[v] / pCoeff;
+            }
+            newRowE.coeffs[l] = 1 / pCoeff; newDict.rows[e] = newRowE;
+            for (let bKey in dict.rows) {
+                if (parseInt(bKey) === l) continue;
+                let row = dict.rows[bKey]; let eCoeff = row.coeffs[e] || 0;
+                let newRowB = { constant: row.constant + eCoeff * newRowE.constant, coeffs: {} };
+                for (let v in newRowE.coeffs) newRowB.coeffs[parseInt(v)] = (row.coeffs[v] || 0) + eCoeff * newRowE.coeffs[v];
+                newDict.rows[parseInt(bKey)] = newRowB;
+            }
+            let objECoeff = dict.obj.coeffs[e] || 0;
+            newDict.obj.z0 = dict.obj.z0 + objECoeff * newRowE.constant;
+            for (let v in newRowE.coeffs) newDict.obj.coeffs[parseInt(v)] = (dict.obj.coeffs[v] || 0) + objECoeff * newRowE.coeffs[v];
+            return cleanDict(newDict);
+        }
+
+        function renderStep(dict, basic, nonBasic, stepLabel, e, l, cycleStep, varNames, numStdVars, phaseName) {
+            const container = document.getElementById('stepsArea');
+            const sortedBasic = [...basic].map(Number).sort((a,b)=>a-b);
+            const sortedNonBasic = [...nonBasic].map(Number).sort((a,b)=>a-b);
+            
+            let finalStepLabel = stepLabel;
+            if (phaseName && phaseName !== "Giải") {
+                finalStepLabel += ` (${phaseName})`;
+            }
+            
+            if (cycleStep) finalStepLabel += ` [Trùng với ${cycleStep}]`;
+            
+            let isArtificialPhase1 = ('0' in dict.obj.coeffs) || sortedBasic.includes(0);
+            let objSymbol = isArtificialPhase1 ? "&xi;" : (isMax ? "(-Z)" : "Z");
+            let objStr = `${objSymbol} = ${formatNum(dict.obj.z0)}`;
+            
+            sortedNonBasic.forEach(v => {
+                let term = formatTerm(dict.obj.coeffs[v], v, false, varNames, numStdVars);
+                if (v === e) term = `<span class="var-entering">${term}</span>`;
+                objStr += term;
+            });
+
+            let html = `<div class="step-card bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-800 text-white px-6 py-3 flex justify-between items-center"><span class="text-sm font-black uppercase tracking-widest">${finalStepLabel}</span><span class="text-xs bg-slate-700 px-2 py-1 rounded">Từ vựng</span></div>
+                <div class="p-6"><div class="equation-font"><div class="mb-3 border-b border-slate-300 pb-2 font-bold text-indigo-800">${objStr}</div>`;
+            sortedBasic.forEach(bVar => {
+                let name = bVar === 0 ? "x<sub>0</sub>" : (bVar <= numStdVars ? varNames[bVar] : `w<sub>${bVar-numStdVars}</sub>`);
+                let rowStr = `${name} = ${formatNum(dict.rows[bVar].constant)}`;
+                sortedNonBasic.forEach(v => {
+                    let term = formatTerm(dict.rows[bVar].coeffs[v] || 0, v, false, varNames, numStdVars);
+                    if (bVar === l && v === e) term = `<span class="var-leaving">${term}</span>`;
+                    else if (v === e) term = `<span class="text-blue-500">${term}</span>`;
+                    rowStr += term;
+                });
+                html += `<div class="${bVar === l ? 'bg-red-50 -mx-2 px-2 rounded' : ''}">${rowStr}</div>`;
+            });
+            html += `</div>`;
+            if (e !== -1 && !cycleStep) {
+                let eName = e === 0 ? "x<sub>0</sub>" : (e <= numStdVars ? varNames[e] : `w<sub>${e-numStdVars}</sub>`);
+                let lText = l === -1 ? `<span class="font-bold text-red-600">Không có</span>` : `<span class="font-bold">Ra:</span> ${l === 0 ? "x<sub>0</sub>" : (l <= numStdVars ? varNames[l] : `w<sub>${l-numStdVars}</sub>`)}`;
+                html += `<div class="mt-6 flex flex-wrap gap-3"><div class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-sm"><span class="font-bold">Vào:</span> ${eName}</div><div class="px-4 py-2 ${l === -1 ? 'bg-orange-50 text-orange-800 border-orange-200' : 'bg-red-50 text-red-700 border-red-200'} border rounded-xl text-sm">${lText}</div></div>`;
+            }
+            html += `</div></div>`;
+            container.innerHTML += html;
+        }
+
+        function showFinal(status, data, isGraphEnabled, vertexPath) {
+            const res = document.getElementById('finalResult');
+            const out = document.getElementById('finalOutput');
+            res.classList.remove('hidden');
+
+            let html = `<div class="space-y-6">`;
+
+            if (status === 'optimal') {
+                html += `<div class="flex items-center gap-4"><span class="text-slate-400">Giá trị tối ưu:</span><span class="text-4xl font-black text-emerald-400">${data.isMax ? 'Max Z' : 'Min Z'}* = ${formatNum(data.optZ)}</span></div>`;
+                if (data.vertex2) {
+                    html += `<div class="mt-8"><h3 class="text-slate-400 text-sm font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>Đa nghiệm</h3>
+                            <div class="text-slate-300 mb-4">Mọi điểm trên đoạn thẳng nối 2 đỉnh giải pháp đều là nghiệm tối ưu:</div>
+                            <div class="font-mono text-slate-200 space-y-2"><div>Đỉnh 1 = (${data.vertex1.map(v => formatNum(v)).join(', ')})</div><div>Đỉnh 2 = (${data.vertex2.map(v => formatNum(v)).join(', ')})</div></div></div>`;
+                } else if (data.isRay) {
+                    html += `<div class="mt-8"><h3 class="text-slate-400 text-sm font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>Tia nghiệm</h3>
+                            <div class="text-slate-300 mb-4">Bài toán có vô số nghiệm trải dài trên một tia xuất phát từ đỉnh:</div>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">${data.vertex1.map((val, i) => `<div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-inner"><div class="text-xs text-slate-500 font-bold uppercase mb-1">x<sub>${i+1}</sub></div><div class="text-xl font-mono">${formatNum(val)}</div></div>`).join('')}</div></div>`;
+                } else {
+                    html += `<div class="mt-8"><h3 class="text-slate-400 text-sm font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>Nghiệm duy nhất</h3>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">${data.vertex1.map((val, i) => `<div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-inner"><div class="text-xs text-slate-500 font-bold uppercase mb-1">x<sub>${i+1}</sub></div><div class="text-xl font-mono">${formatNum(val)}</div></div>`).join('')}</div></div>`;
+                }
+            } else if (status === 'unbounded') {
+                html += `<div class="mt-2"><h3 class="text-rose-400 text-lg font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-rose-400 mr-2 shadow-[0_0_8px_rgba(244,63,94,0.8)]"></span>Bài toán không giới nội</h3>
+                        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-inner text-slate-300 leading-relaxed"><strong class="text-white">Bằng chứng:</strong> Trong ${data.stepName}, biến vào có thể tăng lên vô hạn. Mọi hệ số của nó trong các phương trình ràng buộc đều &ge; 0 (khi đã chuyển vế), tức là không có ràng buộc nào chặn đà tăng của nó.</div></div>`;
+            } else if (status === 'infeasible') {
+                 html += `<div class="mt-2"><h3 class="text-rose-400 text-lg font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-rose-400 mr-2 shadow-[0_0_8px_rgba(244,63,94,0.8)]"></span>Bài toán Vô nghiệm</h3>
+                        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-inner text-slate-300 leading-relaxed"><strong class="text-white">Lý do:</strong> ${data.reason === 'primal' ? `Mặc dù đã kết thúc Pha 1, giá trị tối thiểu của biến nhân tạo x<sub>0</sub> = ${formatNum(data.z0Val)} > 0. Điều này chứng tỏ hệ ràng buộc gốc mâu thuẫn và không có miền nghiệm khả thi.` : `Không tồn tại hệ số a<sub>j</sub> > 0 trên hàng của biến ra để tạo tỷ lệ xét duyệt. Miền chấp nhận được rỗng.`}</div></div>`;
+            } else if (status === 'cycle') {
+                html += `<div class="mt-2"><h3 class="text-amber-400 text-lg font-bold uppercase mb-4 tracking-wider flex items-center"><span class="w-2 h-2 rounded-full bg-amber-400 mr-2 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>Thuật toán lặp vô hạn</h3>
+                        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-inner text-slate-300 leading-relaxed">Từ vựng hiện tại lặp lại chính xác một trạng thái trước đó. Thuật toán bị kẹt ở vòng lặp vô hạn. Vui lòng chọn <strong class="text-amber-300">Quy tắc Bland</strong> ở phần cài đặt để khắc phục.</div></div>`;
+            }
+            
+            html += `</div>`;
+            out.innerHTML = html;
+
+            if (isGraphEnabled && status !== 'cycle') {
+                document.getElementById('graphContainer').classList.remove('hidden');
+                drawSimplexGraph(status, data, vertexPath);
+            }
+
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        }
+
+
+        // ==========================================
+        // KHỐI CODE TƯƠNG TÁC & VẼ ĐỒ THỊ HIGH-DPI
+        // ==========================================
+
+        function resetGraphView() {
+            viewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
+            renderGraphCanvas();
+        }
+
+        function initCanvasEvents() {
+            if (canvasEventsInitialized) return;
+            const canvas = document.getElementById('lpCanvas');
+            
+            canvas.addEventListener('wheel', (e) => {
+                if (document.getElementById('graphContainer').classList.contains('hidden')) return;
+                e.preventDefault();
+                
+                const rect = canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+                
+                const zoomFactor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+                let newScale = viewTransform.scale * zoomFactor;
+                
+                if (newScale > 50) newScale = 50;
+                if (newScale < 0.1) newScale = 0.1;
+
+                let x_base = (mouseX - graphState.width / 2 - viewTransform.offsetX) / viewTransform.scale;
+                let y_base = (mouseY - graphState.height / 2 - viewTransform.offsetY) / viewTransform.scale;
+                
+                viewTransform.scale = newScale;
+                viewTransform.offsetX = mouseX - graphState.width / 2 - x_base * viewTransform.scale;
+                viewTransform.offsetY = mouseY - graphState.height / 2 - y_base * viewTransform.scale;
+                
+                if (!graphState.renderPending) {
+                    graphState.renderPending = true;
+                    requestAnimationFrame(() => {
+                        renderGraphCanvas();
+                        graphState.renderPending = false;
+                    });
+                }
+            });
+            
+            canvas.addEventListener('mousedown', (e) => {
+                isDraggingGraph = true;
+                dragStartPt = { x: e.clientX, y: e.clientY };
+                canvas.classList.remove('cursor-grab');
+                canvas.classList.add('cursor-grabbing');
+            });
+            
+            window.addEventListener('mousemove', (e) => {
+                if (!isDraggingGraph) return;
+                let dx = e.clientX - dragStartPt.x;
+                let dy = e.clientY - dragStartPt.y;
+                viewTransform.offsetX += dx;
+                viewTransform.offsetY += dy;
+                dragStartPt = { x: e.clientX, y: e.clientY };
+                
+                if (!graphState.renderPending) {
+                    graphState.renderPending = true;
+                    requestAnimationFrame(() => {
+                        renderGraphCanvas();
+                        graphState.renderPending = false;
+                    });
+                }
+            });
+            
+            window.addEventListener('mouseup', () => {
+                if (isDraggingGraph) {
+                    isDraggingGraph = false;
+                    canvas.classList.add('cursor-grab');
+                    canvas.classList.remove('cursor-grabbing');
+                }
+            });
+            
+            canvasEventsInitialized = true;
+        }
+
+        function drawSimplexGraph(status, data, path) {
+            initCanvasEvents();
+
+            let ineqs = [];
+            origProblem.cons.forEach(c => {
+                if (c.sign === '<=') ineqs.push({A: c.a1, B: c.a2, C: c.b});
+                else if (c.sign === '>=') ineqs.push({A: -c.a1, B: -c.a2, C: -c.b});
+                else {
+                    ineqs.push({A: c.a1, B: c.a2, C: c.b});
+                    ineqs.push({A: -c.a1, B: -c.a2, C: -c.b});
+                }
+            });
+
+            if (origProblem.bounds.b1 === 'ge') ineqs.push({A: -1, B: 0, C: 0});
+            else if (origProblem.bounds.b1 === 'le') ineqs.push({A: 1, B: 0, C: 0});
+            if (origProblem.bounds.b2 === 'ge') ineqs.push({A: 0, B: -1, C: 0});
+            else if (origProblem.bounds.b2 === 'le') ineqs.push({A: 0, B: 1, C: 0});
+
+            let linesForIntersect = [...ineqs];
+            linesForIntersect.push({A: 1, B: 0, C: 0}); 
+            linesForIntersect.push({A: 0, B: 1, C: 0}); 
+
+            let points = [{x: 0, y: 0}];
+            for (let i = 0; i < linesForIntersect.length; i++) {
+                for (let j = i + 1; j < linesForIntersect.length; j++) {
+                    let L1 = linesForIntersect[i], L2 = linesForIntersect[j];
+                    let det = L1.A * L2.B - L2.A * L1.B;
+                    if (Math.abs(det) > 1e-6) {
+                        let x = (L1.C * L2.B - L2.C * L1.B) / det;
+                        let y = (L1.A * L2.C - L2.A * L1.C) / det;
+                        if (Math.abs(x) < 10000 && Math.abs(y) < 10000) points.push({x, y});
+                    }
+                }
+            }
+
+            if (path && path.length > 0) {
+                path.forEach(p => points.push({x: p.x, y: p.y}));
+            }
+
+            if (status === 'optimal') {
+                points.push({x: data.vertex1[0], y: data.vertex1[1]});
+                if (data.vertex2) points.push({x: data.vertex2[0], y: data.vertex2[1]});
+            }
+
+            let minX = Math.min(...points.map(p => p.x));
+            let maxX = Math.max(...points.map(p => p.x));
+            let minY = Math.min(...points.map(p => p.y));
+            let maxY = Math.max(...points.map(p => p.y));
+
+            let padX = Math.max(1, (maxX - minX) * 0.2);
+            let padY = Math.max(1, (maxY - minY) * 0.2);
+            minX -= padX; maxX += padX;
+            minY -= padY; maxY += padY;
+
+            const canvasEl = document.getElementById('lpCanvas');
+            const rect = canvasEl.parentElement.getBoundingClientRect();
+            let canvasRatio = rect.width / rect.height;
+            
+            let rngX = maxX - minX, rngY = maxY - minY;
+            if (rngX / rngY > canvasRatio) {
+                let newRngY = rngX / canvasRatio;
+                minY -= (newRngY - rngY)/2; maxY += (newRngY - rngY)/2;
+            } else {
+                let newRngX = rngY * canvasRatio;
+                minX -= (newRngX - rngX)/2; maxX += (newRngX - rngX)/2;
+            }
+
+            graphState = {
+                status: status, data: data, path: path,
+                minX: minX, maxX: maxX, minY: minY, maxY: maxY,
+                ineqs: ineqs, width: rect.width, height: rect.height,
+                renderPending: false
+            };
+
+            let legendHtml = '';
+            if (path && path.length > 0) {
+                legendHtml += `<strong class="text-white block mb-2 uppercase tracking-wide">Danh sách đỉnh:</strong><ul class="space-y-2">`;
+                
+                const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+                let phase1Idx = 0, phase2Idx = 0, stdIdx = 0;
+                let isTwoPhase = path.some(p => p.phase === "Pha 1");
+                
+                for (let i = 0; i < path.length; i++) {
+                    let label = "";
+                    let colorClass = "";
+                    
+                    if (isTwoPhase) {
+                        if (path[i].phase === "Pha 1") { 
+                            label = `${alphabet[phase1Idx % 26]}<sub>1</sub>`; 
+                            phase1Idx++;
+                            colorClass = "text-blue-400"; 
+                        } else { 
+                            label = `${alphabet[phase2Idx % 26]}<sub>2</sub>`; 
+                            phase2Idx++;
+                            colorClass = "text-emerald-400"; 
+                        }
+                    } else {
+                        label = `${alphabet[stdIdx % 26]}`; 
+                        stdIdx++;
+                        colorClass = "text-blue-400";
+                    }
+                    legendHtml += `<li><span class="${colorClass} font-bold mr-1">${label}</span> = <span class="font-mono bg-slate-800 px-1 py-0.5 rounded text-[11px] break-all border border-slate-700">(${formatNum(path[i].x)}; ${formatNum(path[i].y)})</span></li>`;
+                }
+                legendHtml += `</ul>`;
+            } else {
+                legendHtml += `<strong>Ký hiệu đỉnh:</strong><br/>
+                               <span class="text-blue-400">A, B...</span>: Các đỉnh trong bài toán.<br/>
+                               <span class="text-blue-400">A<sub>1</sub>, B<sub>1</sub>...</span>: Đỉnh Pha 1.<br/>
+                               <span class="text-emerald-400">A<sub>2</sub>, B<sub>2</sub>...</span>: Đỉnh Pha 2.`;
+            }
+            document.getElementById('vertexLegend').innerHTML = legendHtml;
+
+            resetGraphView();
+        }
+
+        function drawSmartLabel(ctx, text, rawX, rawY, options = {}) {
+            const { 
+                padding = 10,
+                align = 'left',
+                textColor = '#1e293b', 
+                bgColor = 'rgba(255,255,255,0.85)',
+                strokeColor = 'rgba(255,255,255,0.9)',
+                font = 'bold 12px sans-serif'
+            } = options;
+
+            ctx.font = font;
+            let metrics = ctx.measureText(text);
+            let tw = metrics.width;
+            let th = 12; 
+
+            let x = rawX;
+            let y = rawY;
+
+            if (align === 'center') x -= tw/2;
+            if (align === 'right') x -= tw;
+            
+            if (x + tw + padding > graphState.width) x = graphState.width - tw - padding;
+            if (x < padding) x = padding;
+
+            if (y - th < padding) y = padding + th;
+            if (y + padding > graphState.height) y = graphState.height - padding;
+
+            ctx.save();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = strokeColor;
+            ctx.lineJoin = "round";
+            ctx.strokeText(text, x, y);
+            
+            ctx.fillStyle = textColor;
+            ctx.fillText(text, x, y);
+            ctx.restore();
+        }
+
+        function drawVectorArrowCanvas(ctx, x1, y1, x2, y2, color, headLen=8) {
+            let angle = Math.atan2(y2 - y1, x2 - x1);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+
+        function renderGraphCanvas() {
+            if (!graphState.data && graphState.status !== 'optimal' && !graphState.path) return;
+            
+            const canvas = document.getElementById('lpCanvas');
+            const ctx = canvas.getContext('2d');
+            const rect = canvas.parentElement.getBoundingClientRect();
+            
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+            
+            graphState.width = rect.width;
+            graphState.height = rect.height;
+            
+            ctx.clearRect(0, 0, rect.width, rect.height);
+            ctx.fillStyle = '#f8fafc'; 
+            ctx.fillRect(0, 0, rect.width, rect.height);
+
+            const toCx = x => {
+                let base = ((x - graphState.minX) / (graphState.maxX - graphState.minX)) * rect.width;
+                let centered = base - rect.width/2;
+                return rect.width/2 + centered * viewTransform.scale + viewTransform.offsetX;
+            };
+            const toCy = y => {
+                let base = rect.height - ((y - graphState.minY) / (graphState.maxY - graphState.minY)) * rect.height;
+                let centered = base - rect.height/2;
+                return rect.height/2 + centered * viewTransform.scale + viewTransform.offsetY;
+            };
+
+            const isVisible = (px, py, pad = 50) => (px >= -pad && px <= rect.width+pad && py >= -pad && py <= rect.height+pad);
+
+            const getX = (px) => graphState.minX + (graphState.maxX - graphState.minX) * (0.5 + (px - viewTransform.offsetX - rect.width/2) / (viewTransform.scale * rect.width));
+            const getY = (py) => graphState.minY + (graphState.maxY - graphState.minY) * (0.5 - (py - viewTransform.offsetY - rect.height/2) / (viewTransform.scale * rect.height));
+
+            let spanX = Math.abs(getX(rect.width) - getX(0));
+            let spanY = Math.abs(getY(0) - getY(rect.height));
+
+            let vMinX = Math.min(getX(0), getX(rect.width)) - spanX;
+            let vMaxX = Math.max(getX(0), getX(rect.width)) + spanX;
+            let vMinY = Math.min(getY(0), getY(rect.height)) - spanY;
+            let vMaxY = Math.max(getY(0), getY(rect.height)) + spanY;
+
+            let feasiblePoly = [
+                {x: vMinX, y: vMinY}, {x: vMaxX, y: vMinY},
+                {x: vMaxX, y: vMaxY}, {x: vMinX, y: vMaxY}
+            ];
+
+            function clipPoly(poly, A, B, C) {
+                let newPoly = [];
+                for (let i = 0; i < poly.length; i++) {
+                    let p1 = poly[i], p2 = poly[(i + 1) % poly.length];
+                    let v1 = A * p1.x + B * p1.y - C;
+                    let v2 = A * p2.x + B * p2.y - C;
+
+                    if (v1 <= 1e-6) newPoly.push(p1);
+
+                    if (v1 * v2 < -1e-6) {
+                        let a2 = p2.y - p1.y, b2 = p1.x - p2.x, c2 = p1.x * p2.y - p2.x * p1.y;
+                        let det = A * b2 - a2 * B;
+                        if (Math.abs(det) > 1e-6) {
+                            newPoly.push({x: (C * b2 - B * c2) / det, y: (A * c2 - C * a2) / det});
+                        }
+                    }
+                }
+                return newPoly;
+            }
+
+            graphState.ineqs.forEach(iq => { feasiblePoly = clipPoly(feasiblePoly, iq.A, iq.B, iq.C); });
+
+            if (feasiblePoly.length > 0) {
+                ctx.beginPath();
+                ctx.moveTo(toCx(feasiblePoly[0].x), toCy(feasiblePoly[0].y));
+                for(let i=1; i<feasiblePoly.length; i++) ctx.lineTo(toCx(feasiblePoly[i].x), toCy(feasiblePoly[i].y));
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(52, 211, 153, 0.2)'; 
+                ctx.fill();
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
+                ctx.stroke();
+            }
+
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = '#94a3b8'; 
+            
+            let cx0 = toCx(0), cy0 = toCy(0);
+
+            ctx.beginPath(); 
+            ctx.moveTo(0, cy0); ctx.lineTo(rect.width, cy0); 
+            ctx.stroke();
+            ctx.beginPath(); 
+            ctx.moveTo(cx0, 0); ctx.lineTo(cx0, rect.height); 
+            ctx.stroke();
+            
+            drawSmartLabel(ctx, 'x₁', rect.width - 20, cy0 - 10, { textColor: '#64748b' });
+            drawSmartLabel(ctx, 'x₂', cx0 + 10, 20, { textColor: '#64748b' });
+            drawSmartLabel(ctx, '0', cx0 - 15, cy0 + 15, { textColor: '#64748b' });
+
+            if (origProblem.bounds.b2 === 'ge') {
+                if(cy0 > 0 && cy0 < rect.height) {
+                    let arrowX = rect.width - 45;
+                    if (arrowX > cx0) {
+                        drawVectorArrowCanvas(ctx, arrowX, cy0, arrowX, cy0 - 15, '#3b82f6', 6);
+                    }
+                }
+            } else if (origProblem.bounds.b2 === 'le') {
+                 if(cy0 > 0 && cy0 < rect.height) {
+                    let arrowX = rect.width - 45;
+                    if (arrowX > cx0) {
+                        drawVectorArrowCanvas(ctx, arrowX, cy0, arrowX, cy0 + 15, '#3b82f6', 6);
+                    }
+                }
+            }
+
+            if (origProblem.bounds.b1 === 'ge') {
+                if(cx0 > 0 && cx0 < rect.width) {
+                    let arrowY = 35;
+                    if (arrowY < cy0) {
+                        drawVectorArrowCanvas(ctx, cx0, arrowY, cx0 + 15, arrowY, '#3b82f6', 6);
+                    }
+                }
+            } else if (origProblem.bounds.b1 === 'le') {
+                 if(cx0 > 0 && cx0 < rect.width) {
+                    let arrowY = 35;
+                    if (arrowY < cy0) {
+                        drawVectorArrowCanvas(ctx, cx0, arrowY, cx0 - 15, arrowY, '#3b82f6', 6);
+                    }
+                }
+            }
+
+            origProblem.cons.forEach((c, idx) => {
+                let A = c.a1, B = c.a2, C = c.b;
+                if (A===0 && B===0) return;
+                
+                let pts = [];
+                if (Math.abs(A) > 1e-6) {
+                    pts.push({x: (C - B*vMinY)/A, y: vMinY});
+                    pts.push({x: (C - B*vMaxY)/A, y: vMaxY});
+                }
+                if (Math.abs(B) > 1e-6) {
+                    pts.push({x: vMinX, y: (C - A*vMinX)/B});
+                    pts.push({x: vMaxX, y: (C - A*vMaxX)/B});
+                }
+
+                let validPts = pts.filter(p => p.x >= vMinX - 1e-3 && p.x <= vMaxX + 1e-3 && p.y >= vMinY - 1e-3 && p.y <= vMaxY + 1e-3);
+                
+                let uniquePts = [];
+                validPts.forEach(p => {
+                    if (!uniquePts.some(up => Math.abs(up.x - p.x) < 1e-4 && Math.abs(up.y - p.y) < 1e-4)) {
+                        uniquePts.push(p);
+                    }
+                });
+
+                if (uniquePts.length >= 2) {
+                    ctx.beginPath();
+                    ctx.moveTo(toCx(uniquePts[0].x), toCy(uniquePts[0].y));
+                    ctx.lineTo(toCx(uniquePts[1].x), toCy(uniquePts[1].y));
+                    ctx.strokeStyle = '#64748b'; 
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+
+                    let anchorPt = null;
+                    let steps = 100;
+                    for(let i = 10; i < steps - 10; i++) {
+                        let t = i / steps;
+                        let testX = uniquePts[0].x + t * (uniquePts[1].x - uniquePts[0].x);
+                        let testY = uniquePts[0].y + t * (uniquePts[1].y - uniquePts[0].y);
+                        let px = toCx(testX), py = toCy(testY);
+                        if (px > rect.width*0.2 && px < rect.width*0.8 && py > rect.height*0.2 && py < rect.height*0.8) {
+                            anchorPt = { px, py };
+                            break;
+                        }
+                    }
+                    
+                    if(!anchorPt) {
+                         let t = 0.5;
+                         anchorPt = { 
+                            px: toCx(uniquePts[0].x + t * (uniquePts[1].x - uniquePts[0].x)), 
+                            py: toCy(uniquePts[0].y + t * (uniquePts[1].y - uniquePts[0].y)) 
+                         };
+                    }
+
+                    let dx = 0, dy = 0;
+                    if (c.sign === '<=') { dx = -A; dy = -B; }
+                    else if (c.sign === '>=') { dx = A; dy = B; }
+
+                    if (isVisible(anchorPt.px, anchorPt.py, 100)) {
+                        if (dx !== 0 || dy !== 0) {
+                            let len = Math.sqrt(dx*dx + dy*dy);
+                            let vx = (dx/len) * 18; 
+                            let vy = (-dy/len) * 18; 
+                            drawVectorArrowCanvas(ctx, anchorPt.px, anchorPt.py, anchorPt.px + vx, anchorPt.py + vy, '#3b82f6', 6);
+                        }
+                        drawSmartLabel(ctx, `(${idx + 1})`, anchorPt.px - 15, anchorPt.py - 10, { textColor: '#1e293b' });
+                    }
+                }
+            });
+
+            let Zval = 0;
+            if (graphState.status === 'optimal') Zval = isMax ? graphState.data.optZ : -graphState.data.optZ;
+            
+            let c1 = origProblem.obj.c1, c2 = origProblem.obj.c2;
+            if (Math.abs(c1) > 1e-6 || Math.abs(c2) > 1e-6) {
+                let ptsZ = [];
+                if (Math.abs(c1) > 1e-6) {
+                    ptsZ.push({x: (Zval - c2*vMinY)/c1, y: vMinY});
+                    ptsZ.push({x: (Zval - c2*vMaxY)/c1, y: vMaxY});
+                }
+                if (Math.abs(c2) > 1e-6) {
+                    ptsZ.push({x: vMinX, y: (Zval - c1*vMinX)/c2});
+                    ptsZ.push({x: vMaxX, y: (Zval - c1*vMaxX)/c2});
+                }
+                
+                let validPtsZ = ptsZ.filter(p => p.x >= vMinX - 1e-3 && p.x <= vMaxX + 1e-3 && p.y >= vMinY - 1e-3 && p.y <= vMaxY + 1e-3);
+                let uniquePtsZ = [];
+                validPtsZ.forEach(p => {
+                    if (!uniquePtsZ.some(up => Math.abs(up.x - p.x) < 1e-4 && Math.abs(up.y - p.y) < 1e-4)) {
+                        uniquePtsZ.push(p);
+                    }
+                });
+
+                if (uniquePtsZ.length >= 2) {
+                    ctx.beginPath();
+                    ctx.setLineDash([5, 5]);
+                    ctx.moveTo(toCx(uniquePtsZ[0].x), toCy(uniquePtsZ[0].y));
+                    ctx.lineTo(toCx(uniquePtsZ[1].x), toCy(uniquePtsZ[1].y));
+                    ctx.strokeStyle = '#ef4444'; 
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    let dirX = origProblem.obj.isMax ? c1 : -c1;
+                    let dirY = origProblem.obj.isMax ? c2 : -c2;
+                    let len = Math.sqrt(dirX*dirX + dirY*dirY);
+                    dirX /= len; dirY /= len;
+
+                    for (let i = 1; i <= 3; i++) {
+                        let t = i / 4; 
+                        let px = toCx(uniquePtsZ[0].x + t*(uniquePtsZ[1].x - uniquePtsZ[0].x));
+                        let py = toCy(uniquePtsZ[0].y + t*(uniquePtsZ[1].y - uniquePtsZ[0].y));
+                        
+                        if(isVisible(px, py)) {
+                            let endX = px + dirX * 20;
+                            let endY = py - dirY * 20; 
+                            drawVectorArrowCanvas(ctx, px, py, endX, endY, '#f87171', 7);
+                        }
+                    }
+                }
+            }
+
+            if (graphState.path && graphState.path.length > 0) {
+                ctx.beginPath();
+                ctx.moveTo(toCx(graphState.path[0].x), toCy(graphState.path[0].y));
+                for (let i = 1; i < graphState.path.length; i++) {
+                    ctx.lineTo(toCx(graphState.path[i].x), toCy(graphState.path[i].y));
+                }
+                ctx.strokeStyle = '#22c55e';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                function drawMidArrow(fromX, fromY, toX, toY, color) {
+                    let headlen = 10; 
+                    let angle = Math.atan2(toY - fromY, toX - fromX);
+                    let midX = (fromX + toX) / 2;
+                    let midY = (fromY + toY) / 2;
+                    ctx.beginPath();
+                    ctx.moveTo(midX + (headlen/2)*Math.cos(angle), midY + (headlen/2)*Math.sin(angle));
+                    ctx.lineTo(midX - headlen * Math.cos(angle - Math.PI / 6), midY - headlen * Math.sin(angle - Math.PI / 6));
+                    ctx.lineTo(midX - headlen * Math.cos(angle + Math.PI / 6), midY - headlen * Math.sin(angle + Math.PI / 6));
+                    ctx.fillStyle = color;
+                    ctx.fill();
+                }
+
+                for (let i = 0; i < graphState.path.length - 1; i++) {
+                    let p1 = graphState.path[i], p2 = graphState.path[i+1];
+                    if (graphState.status === 'optimal' && graphState.data.vertex2 && i === graphState.path.length - 2) continue;
+
+                    if (Math.abs(p1.x - p2.x) > 1e-5 || Math.abs(p1.y - p2.y) > 1e-5) {
+                        drawMidArrow(toCx(p1.x), toCy(p1.y), toCx(p2.x), toCy(p2.y), '#16a34a');
+                    }
+                }
+
+                const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+                let phase1Idx = 0, phase2Idx = 0, stdIdx = 0;
+                let isTwoPhase = graphState.path.some(p => p.phase === "Pha 1");
+
+                for (let i = 0; i < graphState.path.length; i++) {
+                    let px = toCx(graphState.path[i].x);
+                    let py = toCy(graphState.path[i].y);
+
+                    if(!isVisible(px, py, 10)) {
+                        if (isTwoPhase) {
+                            if (graphState.path[i].phase === "Pha 1") phase1Idx++; else phase2Idx++;
+                        } else {
+                            stdIdx++;
+                        }
+                        continue;
+                    }
+
+                    let isOptimalPoint = false;
+                    if (graphState.status === 'optimal') {
+                        if (i === graphState.path.length - 1) isOptimalPoint = true;
+                        if (graphState.data.vertex2 && i === graphState.path.length - 2) isOptimalPoint = true;
+                    }
+
+                    if (!isOptimalPoint) {
+                        ctx.beginPath();
+                        ctx.arc(px, py, 5, 0, 2*Math.PI);
+                        ctx.fillStyle = (i === 0) ? '#3b82f6' : '#22c55e';
+                        ctx.fill();
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                    }
+
+                    let label = "";
+                    if (isTwoPhase) {
+                        if (graphState.path[i].phase === "Pha 1") {
+                            label = `${alphabet[phase1Idx % 26]}\u2081`; 
+                            phase1Idx++;
+                        } else {
+                            label = `${alphabet[phase2Idx % 26]}\u2082`;
+                            phase2Idx++;
+                        }
+                    } else {
+                        label = `${alphabet[stdIdx % 26]}`;
+                        stdIdx++;
+                    }
+
+                    let coordText = `${label} (${formatNum(graphState.path[i].x)}, ${formatNum(graphState.path[i].y)})`;
+                    let labelColor = (isTwoPhase && graphState.path[i].phase !== "Pha 1") ? '#059669' : '#2563eb';
+                    if (isOptimalPoint) labelColor = '#b91c1c'; // Màu đỏ cho nhãn nghiệm tối ưu
+                    
+                    drawSmartLabel(ctx, coordText, px + 10, py - 10, { textColor: labelColor });
+                }
+            }
+
+            if (graphState.status === 'optimal') {
+                let px1 = toCx(graphState.data.vertex1[0]);
+                let py1 = toCy(graphState.data.vertex1[1]);
+
+                ctx.lineWidth = 2.5; 
+                ctx.strokeStyle = '#ef4444'; 
+                ctx.fillStyle = '#ef4444';
+
+                if (graphState.data.vertex2) {
+                    let px2 = toCx(graphState.data.vertex2[0]);
+                    let py2 = toCy(graphState.data.vertex2[1]);
+
+                    ctx.beginPath();
+                    ctx.moveTo(px1, py1);
+                    ctx.lineTo(px2, py2);
+                    ctx.stroke();
+
+                    ctx.beginPath(); ctx.arc(px1, py1, 5, 0, 2*Math.PI); ctx.fill();
+                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+                    
+                    ctx.beginPath(); ctx.arc(px2, py2, 5, 0, 2*Math.PI); ctx.fill();
+                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+                } else {
+                    ctx.beginPath(); ctx.arc(px1, py1, 5, 0, 2*Math.PI); ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        generateInputs();
+    </script>
+</body>
+</html>
